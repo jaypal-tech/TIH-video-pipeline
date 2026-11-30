@@ -640,6 +640,18 @@ def test_take_sound_fades_only_briefly_at_its_edges(monkeypatch, tmp_path):
     assert "afade=t=in:d=0.050" in graph and "afade=t=out:st=9.450:d=0.050" in graph
 
 
+def test_a_clip_with_no_sound_seconds_is_left_out_of_the_mix(monkeypatch, tmp_path):
+    seen = []
+    monkeypatch.setattr(cut.ffmpeg, "run", lambda args, **_: seen.append(args) or "")
+    still, take = tmp_path / "still.wav", tmp_path / "take.wav"
+    cut._mix_inputs([(still, 0.0, 0.0, 0.0), (take, 2.0, 9.5, 0.0)], 20.0, tmp_path / "d.wav", fade=cut.TAKE_FADE)
+    assert str(still) not in seen[0] and str(take) in seen[0]
+    assert "st=-" not in seen[0][seen[0].index("-filter_complex") + 1]
+    seen.clear()
+    cut._mix_inputs([(still, 0.0, 0.0, 0.0)], 20.0, tmp_path / "d.wav", fade=cut.TAKE_FADE)
+    assert "anullsrc=r=" in " ".join(seen[0])
+
+
 def test_opening_under_the_title_is_only_lightly_dimmed():
     look = dict(part.split("=", 1) for part in cut.OPENING_LOOK.removeprefix("eq=").split(":"))
     assert "blur" not in cut.OPENING_LOOK

@@ -193,8 +193,10 @@ def _mix_inputs(
     """Place (file, start, length or None, gain dB) clips on one stereo track.
 
     A clip with a length fades out over its end (up to 0.3 s); given `fade`, it
-    fades in and out over exactly that many seconds instead.
+    fades in and out over exactly that many seconds instead. A clip with no seconds to play (a frozen first
+    frame) adds nothing and is left out.
     """
+    inputs = [clip for clip in inputs if clip[2] is None or clip[2] > 0]
     if not inputs:
         ffmpeg.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i",
                     f"anullsrc=r={SAMPLE_RATE}:cl=stereo", "-t", f"{runtime:.3f}", str(target)])
