@@ -10,7 +10,10 @@ from pathlib import Path
 import pytest
 import yaml
 
-from tih.cli import prepare_rehearsal
+from typer.testing import CliRunner
+
+from tih import cli
+from tih.cli import app, prepare_rehearsal
 from tih.ledger import Ledger
 from tih.production import NoUsableTake, load_pipeline, load_resolved, read_takes
 from tih.media import ffmpeg
@@ -27,7 +30,7 @@ from tih.shots import (
 from tih.stages import record as _record  # noqa: F401  registers the stage
 from tih.stages import registry
 from tih.stages import scenes as scenes_stage
-from tih.stages.registry import RunContext, run_stage
+from tih.stages.registry import DONE_FILE, RunContext, run_stage
 from tih.story.models import Evidence
 from tih.stages.scenes import (
     FAULT_NOTE, MAX_TAIL, check_take, fault_score, played_length, read_timing, run_introductions, run_scenes,
@@ -1070,6 +1073,7 @@ def held(monkeypatch):
     """The locked faces: none at first, so Booth and Powell are new in take 1.1; locking one means adding it here."""
     faces = Faces()
     monkeypatch.setattr(scenes_stage, "load_faces", lambda series: faces)
+    monkeypatch.setattr(cli, "load_faces", lambda series: faces)
     return faces
 
 
@@ -1221,3 +1225,49 @@ def test_a_take_without_new_characters_is_requested_as_it_was_before(held, tmp_p
     got = fingerprints(introduced)
     assert set(got) == set(expected)
     assert {shot for shot in got if got[shot] != expected[shot]} == {"seedance-take1.1"}
+
+
+# --- tih episode N --introduce ---
+
+def _introduce(ctx, monkeypatch, *args):
+    monkeypatch.setattr(cli, "_context", lambda episode, series, root: ctx)
+    return CliRunner().invoke(app, ["episode", "1", "--series", "lincoln", "--flow", "seedance", *args])
+
+
+def test_introduce_stops_before_scenes_and_prints_the_lock_commands(newcomers, monkeypatch):
+    result = _introduce(newcomers, monkeypatch, "--from", "narration", "--introduce")
+    assert result.exit_code == 0, result.output
+    assert not (newcomers.paths.scope_dir / "scenes_seedance" / DONE_FILE).exists()
+    assert (newcomers.paths.scope_dir / "narration" / DONE_FILE).exists()
+    assert {r.shot for r in _take_rows(newcomers)} == {"seedance-take1.1"}
+    clip = load_introductions(newcomers).takes["1.1"].clip
+    for cid in ("booth", "powell"):
+        assert f"tih lock face-reference {cid} --from-clip {clip} --at SECONDS [--crop w:h:x:y] --series lincoln" in result.output
+    assert "take 1.1" in result.output
+    assert "tih approve 1 look --series lincoln" in result.output
+    assert "tih episode 1 --series lincoln --flow seedance --from scenes_seedance" in result.output
+
+
+def test_introduce_with_nothing_to_introduce_says_so(newcomers, held, tmp_path, monkeypatch):
+    for cid in ("booth", "powell"):
+        _lock_face(held, tmp_path, cid)
+    result = _introduce(newcomers, monkeypatch, "--from", "narration", "--introduce")
+    assert result.exit_code == 0, result.output
+    assert "Nothing to introduce" in result.output
+    assert _take_rows(newcomers) == [] and "lock face-reference" not in result.output
+
+
+def test_introduce_from_the_scenes_stage_is_refused(newcomers, monkeypatch):
+    result = _introduce(newcomers, monkeypatch, "--from", "scenes_seedance", "--introduce")
+    assert result.exit_code != 0
+    assert "--introduce needs --from before scenes_seedance" in " ".join(result.output.split())
+    assert _take_rows(newcomers) == []
+
+
+def test_without_introduce_the_command_is_unchanged(newcomers, monkeypatch):
+    ran = []
+    monkeypatch.setattr(cli, "run_stage", lambda ctx, stage, force=False: ran.append(stage) or "ran")
+    monkeypatch.setattr(cli, "run_introductions", lambda *a, **k: pytest.fail("introductions must not run"))
+    result = _introduce(newcomers, monkeypatch)
+    assert result.exit_code == 0, result.output
+    assert ran == ["director", "shotplan", "narration", "scenes_seedance", "sound", "cut_seedance"]

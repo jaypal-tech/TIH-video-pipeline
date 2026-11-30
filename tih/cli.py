@@ -20,6 +20,7 @@ from tih.bible import (
 )
 from tih.budget import BudgetGuard
 from tih.gates import approve as approve_gate
+from tih.introductions import Introductions
 from tih.ledger import Ledger
 from tih.media import ffmpeg
 from tih.paths import RunPaths
@@ -45,6 +46,7 @@ from tih.stages import story_room as _story_room  # noqa: F401  registers the st
 from tih.stages import voice as _voice  # noqa: F401  registers the stage
 from tih.stages import writers_room as _writers_room  # noqa: F401  registers the stage
 from tih.stages.registry import DONE_FILE, RunContext, run_stage
+from tih.stages.scenes import run_introductions
 
 # The order an episode runs in after Script Lock and Look Lock, per flow. Only Seedance is built.
 FLOW_STAGES: dict[str, tuple[str, ...]] = {
@@ -98,16 +100,36 @@ def episode(
     flow: str = typer.Option(..., "--flow", help="How scenes are made: seedance (veo is not built yet)."),
     start: str = typer.Option("director", "--from", help="First stage to run."),
     force: bool = typer.Option(False, "--force", help="Re-run stages from --from on."),
+    introduce: bool = typer.Option(False, "--introduce", help="Take only where a character with no locked face first appears, then stop."),
     root: Path = typer.Option(Path("runs"), "--root"),
 ) -> None:
     """Run an episode end to end. Takes made before are reused at no cost."""
     stages = flow_stages(flow)
     if start not in stages:
         raise typer.BadParameter(f"--from must be one of {', '.join(stages)}")
+    scenes = f"scenes_{flow}"
+    if introduce and stages.index(start) >= stages.index(scenes):
+        raise typer.BadParameter(f"--introduce needs --from before {scenes}")
     ctx = _context(str(number), series, root)
-    for stage in stages[stages.index(start):]:
+    for stage in stages[stages.index(start):stages.index(scenes) if introduce else None]:
         result = run_stage(ctx, stage, force=force)
         typer.echo(f"{stage}: {result}")
+    if introduce:
+        _print_introductions(run_introductions(ctx, flow), number, series, flow)
+
+
+def _print_introductions(data: Introductions | None, number: int, series: str, flow: str) -> None:
+    locked = load_faces(series).characters
+    new = {cid: take for cid, take in (data.characters if data else {}).items() if cid not in locked}
+    if not new:
+        typer.echo("Nothing to introduce: every character who needs a face reference has one.")
+        return
+    typer.echo(f"Introduction takes: {', '.join(dict.fromkeys(new.values()))}. Nothing else was generated.")
+    for cid, take in new.items():
+        typer.echo(f"{cid} first appears in take {take}. Pick a frame, then lock it:")
+        typer.echo(f"  tih lock face-reference {cid} --from-clip {data.takes[take].clip} --at SECONDS [--crop w:h:x:y] --series {series}")
+    typer.echo(f"Locking a face changes the look gate. Then run: tih approve {number} look --series {series}")
+    typer.echo(f"and: tih episode {number} --series {series} --flow {flow} --from scenes_{flow}")
 
 
 def rehearse_episode(
