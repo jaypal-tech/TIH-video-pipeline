@@ -19,7 +19,7 @@ from tih.bible import NARRATOR_ID, load_bible, load_locks, require_voice
 from tih.gates import require_approved
 from tih.media import ffmpeg
 from tih.production import TakeSet, choose, gateway_for, load_pipeline, load_resolved, write_takes
-from tih.scenes import Narration, narration_lines, narration_pages
+from tih.scenes import MAX_TAKE_SECONDS, Narration, check_narration_fit, narration_lines, narration_pages, scene_takes
 from tih.stages.registry import RunContext, Stage, register
 from tih.stages.voice import spoken_takes, word_timings_path
 
@@ -53,6 +53,8 @@ def run_narration(ctx: RunContext) -> None:
             words = [{**word, "start": word["start"] / narrator.tempo, "end": word["end"] / narrator.tempo} for word in words]
         spoken.append(Narration(**line.model_dump(), audio=str(audio), duration=round(ffmpeg.duration(audio), 3), words=words))
         narration_pages(spoken[-1], 0.0)  # the words must page, or the cut could not caption the line
+    if spoken:
+        check_narration_fit(plan, scene_takes(plan, "seedance"), spoken, steps["scene_seedance"].duration_range or (1, int(MAX_TAKE_SECONDS)))
     stage_dir = ctx.paths.stage_dir("narration")
     write_takes(stage_dir, sets)
     (stage_dir / NARRATION_FILE).write_text(

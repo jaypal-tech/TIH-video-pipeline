@@ -224,6 +224,23 @@ def narration_starts(plan: ResolvedPlan, lines: list[NarrationLine]) -> dict[str
     }
 
 
+def check_narration_fit(
+    plan: ResolvedPlan, takes: list[SceneTake], lines: list[Narration], allowed: tuple[int, int],
+) -> None:
+    """Stops before any video is bought when a narration line cannot fit.
+
+    The cut applies this rule to the clips as shot. Here the clips do not exist
+    yet, so each take is given the room its request will leave (whole seconds,
+    up to the model's longest clip) and every voice is taken at its planned start.
+    """
+    room = {
+        take.id: min(request_seconds(take, allowed), MAX_TAKE_SECONDS) - take.duration
+        for take in takes
+        if all(shot.speed == 1.0 and shot.freeze_at is None for shot in take.shots)
+    }
+    narration_extras(plan, takes, lines, room, {})
+
+
 def narration_extras(
     plan: ResolvedPlan, takes: list[SceneTake], lines: list[Narration], room: dict[str, float],
     spans: dict[str, tuple[float, float]],
