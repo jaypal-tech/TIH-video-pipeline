@@ -24,6 +24,7 @@ lets the takes already running finish (they are paid for) and starts no more.
 import json
 import sys
 import threading
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, wait
 from dataclasses import dataclass
 from difflib import SequenceMatcher
@@ -174,8 +175,12 @@ def _prepare(ctx: RunContext, flow: Flow, introduce: bool = False) -> Prepared:
     return Prepared(plan, gateway, steps, f"scenes_{flow}", scenes, listed, list(zip(scenes, briefs, configs, urls)), introduced)
 
 
-def _shoot_all(ctx: RunContext, flow: Flow, prepared: Prepared) -> list[tuple[TakeSet, Timing]]:
-    """Take every prepared scene, `parallel` at once; the first error in plan order is raised."""
+def _shoot_all(
+    ctx: RunContext, flow: Flow, prepared: Prepared, on_done: Callable[[SceneTake, tuple[TakeSet, Timing]], None] | None = None
+) -> list[tuple[TakeSet, Timing]]:
+    """Take every prepared scene, `parallel` at once; the first error in plan order is raised.
+
+    `on_done` is called as each take finishes, so what was paid for is recorded even if a later take fails."""
     gateway, stage, plan = prepared.gateway, prepared.stage, prepared.plan
     config, transcribe = prepared.steps["scene_seedance"], prepared.steps["transcribe"]
     failed = threading.Event()  # a take failed: no take starts after it
@@ -185,7 +190,10 @@ def _shoot_all(ctx: RunContext, flow: Flow, prepared: Prepared) -> list[tuple[Ta
         if failed.is_set() or interrupted.is_set():
             return None
         try:
-            return _shoot(ctx, gateway, step, transcribe, stage, flow, plan.episode, scene, prompts, interrupted, image_urls)
+            result = _shoot(ctx, gateway, step, transcribe, stage, flow, plan.episode, scene, prompts, interrupted, image_urls)
+            if on_done:
+                on_done(scene, result)
+            return result
         except Exception:
             failed.set()
             raise
@@ -248,15 +256,19 @@ def run_introductions(ctx: RunContext, flow: Flow = "seedance") -> Introductions
     prepared = _prepare(ctx, flow, introduce=True)
     if not prepared.scenes:
         return None
-    results = _shoot_all(ctx, flow, prepared)
-    data = Introductions(characters=prepared.introduced.characters, takes={
-        scene.id: IntroducedTake(
-            refs=[FrozenRef(character=ref.key, image=ref.image, sha256=file_sha256(Path(ref.image))) for ref in refs],
-            clip=result[0].chosen)
-        for scene, refs, result in zip(prepared.scenes, prepared.listed, results)
-    })
-    save_introductions(ctx, data)
-    return data
+    refs_of = {scene.id: refs for scene, refs in zip(prepared.scenes, prepared.listed)}
+    recorded = dict(prepared.introduced.takes)
+    lock = threading.Lock()
+
+    def record(scene: SceneTake, result: tuple[TakeSet, Timing]) -> None:
+        with lock:
+            recorded[scene.id] = IntroducedTake(
+                refs=[FrozenRef(character=ref.key, image=ref.image, sha256=file_sha256(Path(ref.image))) for ref in refs_of[scene.id]],
+                clip=result[0].chosen)
+            save_introductions(ctx, Introductions(characters=prepared.introduced.characters, takes=dict(recorded)))
+
+    _shoot_all(ctx, flow, prepared, record)
+    return Introductions(characters=prepared.introduced.characters, takes=recorded)
 
 
 def _faults(scenes: list[SceneTake], sets: dict[str, TakeSet]) -> dict[str, dict]:
