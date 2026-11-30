@@ -18,6 +18,7 @@ class CraftTargets(BaseModel):
     talk_share: float
     words_per_line: float
     max_places: int
+    narration_share: float | None = None
 
 
 class Budget(BaseModel):
@@ -45,6 +46,7 @@ class SeriesConfig(BaseModel):
     runtime_s: tuple[int, int] = (60, 90)
     script_notes: dict[int, list[str]] = Field(default_factory=dict)
     craft: CraftTargets | None = None
+    script_review: bool = False
     budget: Budget = Field(default_factory=Budget)
 
 

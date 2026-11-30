@@ -8,9 +8,12 @@ variants; pipeline.yaml picks one per endpoint with a `{name}` template.
 """
 
 import re
+from collections.abc import Sequence
+from dataclasses import dataclass
+from pathlib import Path
 from typing import TYPE_CHECKING, Callable
 
-from tih.bible import TOKEN, Bible, Character, Narrator, Place
+from tih.bible import TOKEN, Bible, Character, Faces, Narrator, Place, face_file
 from tih.shots import Cue, Opening, ResolvedShot, SceneRule
 
 if TYPE_CHECKING:  # tih.scenes imports tih.stages.voice, which imports this module
@@ -191,6 +194,7 @@ def cue_brief(cue: Cue, bible: Bible) -> str:
 
 SHOT_HEADER = re.compile(r"Shot \d+ \((\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)s")
 SPOKEN = re.compile(r'says(?: exactly)?: "([^"]+)"')
+QUOTED = re.compile(r'("[^"]*"|“[^”]*”)')
 
 SIZE_WORDS = {
     "ECU": "extreme close-up",
@@ -234,6 +238,18 @@ def _scene_text(character: Character) -> str:
 
 def _screen_name(character: Character) -> str:
     return character.screen_name or f"the {role(character)}"
+
+
+def scrub_names(text: str, bible: Bible) -> str:
+    """Text with every character alias outside a quoted line replaced by that character's screen name."""
+    handles = {alias: _screen_name(character) for character in bible.characters.values() for alias in character.aliases}
+    if not handles:
+        return text
+    pattern = re.compile(r"\b(" + "|".join(re.escape(alias) for alias in sorted(handles, key=len, reverse=True)) + r")\b")
+    return "".join(
+        part if QUOTED.fullmatch(part) else pattern.sub(lambda match: handles[match.group(1)], part)
+        for part in QUOTED.split(text)
+    )
 
 
 def _tokens(text: str, bible: Bible, character_label: Callable[[str], str]) -> str:
@@ -289,8 +305,27 @@ def _speaker(shot: ResolvedShot, bible: Bible) -> Character:
     return bible.characters[shot.speaker if shot.speaker in bible.characters else shot.cast[0]]
 
 
+POSE_WORDS = {"standing": "standing", "seated": "seated", "walking": "walking", "lying": "lying down"}
+
+
+def _stance_words(shot: ResolvedShot, previous: ResolvedShot | None, cid: str) -> str:
+    """The pose and hat of a cast member; 'still' when it is unchanged from the shot before in the same take."""
+    now = next((row for row in shot.stance if row.who == cid), None)
+    if now is None:
+        return ""
+    before = next((row for row in previous.stance if row.who == cid), None) if previous else None
+    words = f", {'still ' if now == before else ''}{POSE_WORDS[now.pose]}"
+    return words + (f", hat {now.headwear}" if now.headwear in ("on", "off") else "")
+
+
 def _seedance_shot(
-    number: int, start: float, end: float, shot: ResolvedShot, bible: Bible, setting: str | None = None
+    number: int,
+    start: float,
+    end: float,
+    shot: ResolvedShot,
+    bible: Bible,
+    setting: str | None = None,
+    previous: ResolvedShot | None = None,
 ) -> str:
     """One shot's paragraph; `setting` opens it when the take's shots are not all in one place."""
     def name(cid: str) -> str:
@@ -299,8 +334,8 @@ def _seedance_shot(
     header = f"Shot {number} ({_seconds(start)}-{_seconds(end)}s, {SIZE_WORDS[shot.size]}, {shot.lens_mm}mm lens):"
     if setting is not None:
         header += f" Setting: {_sentence(setting)}"
-    who = [f"{name(cid)} - {_scene_text(bible.characters[cid])}." for cid in shot.cast]
-    action = [_tokens(_setting_words(text, bible, "this setting"), bible, name) for text in (shot.keyframe, shot.motion)]
+    who = [f"{name(cid)} - {_scene_text(bible.characters[cid])}{_stance_words(shot, previous, cid)}." for cid in shot.cast]
+    action = [scrub_names(_tokens(_setting_words(text, bible, "this setting"), bible, name), bible) for text in (shot.keyframe, shot.motion)]
     if shot.spoken:
         speaker = _screen_name(_speaker(shot, bible))
         if _off_screen(shot, bible):
@@ -323,19 +358,71 @@ def _seedance_setting(place: Place, rule: SceneRule | None) -> str:
     ) if part)
 
 
-def _seedance_scene(take: "SceneTake", bible: Bible) -> str:
+MAX_REFERENCES = 9  # Seedance 2.0 reference-to-video takes at most nine images
+
+
+@dataclass(frozen=True)
+class SceneReference:
+    key: str  # a character id
+    image: str
+
+
+def scene_references(take: "SceneTake", faces: Faces) -> list[SceneReference]:
+    """The take's locked face frames, in the order its characters first appear."""
+    cast = dict.fromkeys(cid for shot in take.shots for cid in shot.cast)
+    return [SceneReference(cid, str(image)) for cid in cast if (image := face_file(faces, cid))][:MAX_REFERENCES]
+
+
+def _references_paragraph(listed: Sequence[SceneReference], bible: Bible) -> str:
+    """Says whose face each numbered picture is, by screen name and cue, and what to take from it."""
+    sentences = []
+    for number, ref in enumerate(listed, start=1):
+        character = bible.characters[ref.key]
+        cue = f", {character.reference_cue}" if character.reference_cue else ""
+        sentences.append(
+            f"@Image{number} is the face of {_screen_name(character)}{cue}: keep exactly this face and hair; "
+            "copy only who they are, not their pose, expression, clothes or the room."
+        )
+    return "References: " + " ".join(sentences) + " A character whose face is unseen in a shot keeps it unseen."
+
+
+class ReferenceMixup(ValueError):
+    """A take's pictures and the words that name them could point at the wrong person."""
+
+
+def check_references(take: "SceneTake", listed: Sequence[SceneReference], bible: Bible, prompt: str) -> None:
+    """Stops a take before any paid call when its face pictures could be mixed up."""
+    cast = list(dict.fromkeys(cid for shot in take.shots for cid in shot.cast))
+    handles = [_screen_name(bible.characters[cid]) for cid in cast]
+    if len(set(handles)) < len(handles):
+        raise ReferenceMixup(f"Take {take.id}: two characters are called by the same name in the prompt")
+    images = [ref.image for ref in listed]
+    if len(set(images)) < len(images):
+        raise ReferenceMixup(f"Take {take.id}: two pictures are the same file")
+    for ref in listed:
+        if Path(ref.image).stem != ref.key:
+            raise ReferenceMixup(f"Take {take.id}: {ref.image} is not {ref.key}'s picture")
+    numbers = [int(n) for n in re.findall(r"@Image(\d+) is the face of", prompt)]
+    if numbers != list(range(1, len(listed) + 1)):
+        raise ReferenceMixup(f"Take {take.id}: the prompt's picture numbers {numbers} do not match its {len(listed)} pictures")
+
+
+def _seedance_scene(take: "SceneTake", bible: Bible, references: Sequence[SceneReference] = ()) -> str:
     shots = take.shots
     style = _plain(bible.style.scene_look or bible.style.look)
     count = f"{COUNT_WORDS[len(shots)]} shots with hard cuts between them, " if len(shots) > 1 else "One continuous shot, no cuts, "
     one_place = len({shot.place for shot in shots}) <= 1
     paragraphs = [count + style]
+    if references:
+        paragraphs.append(_references_paragraph(references, bible))
     if one_place:
         paragraphs.append("Setting: " + _seedance_setting(bible.places[take.place], shots[0].scene))
     clock = 0.0
     for number, shot in enumerate(shots, start=1):
         start, clock = clock, clock + shot.duration
         setting = None if one_place else _seedance_setting(bible.places[shot.place], shot.scene)
-        paragraphs.append(_seedance_shot(number, start, clock, shot, bible, setting))
+        previous = shots[number - 2] if number > 1 else None
+        paragraphs.append(_seedance_shot(number, start, clock, shot, bible, setting, previous))
     voices = []
     for shot in shots:
         if shot.spoken:
@@ -346,11 +433,11 @@ def _seedance_scene(take: "SceneTake", bible: Bible) -> str:
     if voices:
         paragraphs.append("Voices: " + " ".join(voices))
     if len(shots) > 1:
-        per_shot = [(number, _sound_list([shot.sound])) for number, shot in enumerate(shots, start=1)]
+        per_shot = [(number, _sound_list([scrub_names(shot.sound, bible)])) for number, shot in enumerate(shots, start=1)]
         listed = " ".join(f"Shot {number}: {sounds}." for number, sounds in per_shot if sounds)
         paragraphs.append(f"Audio: {listed} No music score." if listed else "Audio: No music score.")
     else:
-        sounds = _sounds(shots)
+        sounds = _sound_list([scrub_names(shot.sound, bible) for shot in shots])
         paragraphs.append(f"Audio: {sounds}. No music score." if sounds else "Audio: No music score.")
     return "\n\n".join(paragraphs)
 
@@ -431,10 +518,10 @@ def _within_limit(lines: list[str], style: list[str]) -> str:
     return joined()
 
 
-def scene_brief(take: "SceneTake", bible: Bible, plate: bool) -> dict[str, str]:
+def scene_brief(take: "SceneTake", bible: Bible, plate: bool, references: Sequence[SceneReference] = ()) -> dict[str, str]:
     """Both video models' prompts for one take; Seedance reads every shot, Veo reads the single shot."""
     return {
-        "prompt_seedance": _seedance_scene(take, bible),
+        "prompt_seedance": _seedance_scene(take, bible, references),
         "prompt_veo": _veo_scene(take, bible, plate) if len(take.shots) == 1 else "",
     }
 

@@ -12,6 +12,7 @@ import yaml
 from tih.bible import load_bible, series_dir
 from tih.gates import require_approved
 from tih.llm import LlmContext, ask_json
+from tih.preflight import bible_gaps
 from tih.series import SeriesConfig, load_series
 from tih.shots import PlanError, ShotPlan, example_plan_path, plan_path, render_plan, resolve_plan
 from tih.stages.registry import RunContext, Stage, register
@@ -41,6 +42,9 @@ def _problems(plan: ShotPlan, number: int, script: Episode, bible, runtime: tupl
         resolve_plan(plan, script, bible, runtime)
     except PlanError as error:
         problems.append(str(error))
+    for shot in plan.shots:
+        stanced = {row.who for row in shot.stance}
+        problems += [f"- shot {shot.id}: no stance for {who}" for who in shot.cast if who not in stanced]
     return "\n".join(problems) or None
 
 
@@ -60,6 +64,10 @@ def _run(ctx: RunContext, llm: LlmContext) -> None:
     script = Episode.model_validate(yaml.safe_load(script_file.read_text(encoding="utf-8")))
     config = load_series(series)
     bible = load_bible(series)
+    gaps = bible_gaps(bible, number)
+    if gaps:
+        lines = "\n".join(f"- {bible.characters[cid].name}: missing {', '.join(traits)}" for cid, traits in gaps.items())
+        raise DirectorFailed(f"A character's look is incomplete:\n{lines}\nFix the bible look, then run the director again.")
     example_file = example_plan_path(series)
     example = example_file.read_text(encoding="utf-8") if example_file.exists() else None
     bible_text = (series_dir(series) / "bible.yaml").read_text(encoding="utf-8")

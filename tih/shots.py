@@ -30,6 +30,16 @@ class ShotOverlay(BaseModel):
     duration: float | None = None
 
 
+class Stance(BaseModel):
+    """How one cast member stands in one shot: the pose, and whether the hat is on."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    who: str
+    pose: Literal["standing", "seated", "walking", "lying"]
+    headwear: Literal["on", "off", "none"]
+
+
 class PlannedShot(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -38,6 +48,7 @@ class PlannedShot(BaseModel):
     duration: float
     size: Literal["CU", "ECU", "MCU", "MEDIUM", "TWO", "WIDE", "INSERT", "POV"]
     cast: list[str] = Field(default_factory=list)
+    stance: list[Stance] = Field(default_factory=list)  # empty in plans made before stances existed
     place: str
     keyframe: str
     motion: str
@@ -261,6 +272,9 @@ def resolve_plan(
         for token in tokens_in(shot.keyframe) + tokens_in(shot.motion):
             if token.lower() in bible.characters and token.lower() not in shot.cast:
                 errors.append(f"{where}: [{token}] is in a prompt but not in cast")
+        for stance in shot.stance:
+            if stance.who not in shot.cast:
+                errors.append(f"{where}: stance for {stance.who} who is not in cast")
         named = {token.lower() for token in tokens_in(shot.keyframe)}
         for character_id in shot.cast:
             if character_id not in named:

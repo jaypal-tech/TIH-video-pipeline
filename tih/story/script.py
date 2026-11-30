@@ -32,6 +32,7 @@ class PaceReport(BaseModel):
     words_per_line: float
     places: int
     longest_silence_s: float
+    narration_share: float = 0.0
 
 
 class ScriptChange(BaseModel):
@@ -148,6 +149,8 @@ def pace_report(script: Episode, story: EpisodeStory) -> PaceReport:
     words = [len(beat.line.text.split()) for beat in lines]
     spoken = [len(beat.line.text.split()) for beat in lines if beat.line.delivery != Delivery.narration]
     talk = sum(words) / WORDS_PER_SECOND / script.runtime_s if script.runtime_s else 0
+    narrated = [len(beat.line.text.split()) for beat in lines if beat.line.delivery == Delivery.narration]
+    narration = sum(narrated) / WORDS_PER_SECOND / script.runtime_s if script.runtime_s else 0
     starts = [0.0] + [beat.start_s for beat in lines] + [float(script.runtime_s)]
     return PaceReport(
         turns=len(story.turns),
@@ -155,6 +158,7 @@ def pace_report(script: Episode, story: EpisodeStory) -> PaceReport:
         words_per_line=round(sum(spoken) / len(spoken), 1) if spoken else 0,  # character lines; narration runs longer
         places=len({clip.place.split("·")[0].strip() for clip in script.clips}),
         longest_silence_s=max(b - a for a, b in zip(starts, starts[1:])),
+        narration_share=round(narration, 2),
     )
 
 
@@ -192,6 +196,7 @@ def _render_pace(report: PaceReport, targets: CraftTargets | None) -> list[str]:
         f"| Turns | {target(f'{targets.turns[0]}–{targets.turns[1]}' if targets else '')} | {report.turns} |",
         f"| Talk time (estimate) | {target(f'{targets.talk_share:.0%}' if targets else '')} | {report.talk_share:.0%} |",
         f"| Words per line | {target(f'about {targets.words_per_line:g}' if targets else '')} | {report.words_per_line:g} |",
+        f"| Narration share | {f'about {targets.narration_share:.0%}' if targets and targets.narration_share is not None else '—'} | {report.narration_share:.0%} |",
         f"| Places | {target(f'at most {targets.max_places}' if targets else '')} | {report.places} |",
         f"| Longest stretch without a line | — | {report.longest_silence_s:g} s |",
         "",

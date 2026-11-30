@@ -111,6 +111,16 @@ def extract_audio(source: Path, target: Path) -> Path:
 SCENE_CUT = 0.17
 
 
+def frame(video: Path, at: float, out: Path, crop: str | None = None) -> Path:
+    """One PNG of a video at `at` seconds, cropped to ffmpeg's w:h:x:y when given."""
+    out.unlink(missing_ok=True)
+    run(["ffmpeg", "-y", "-v", "error", "-ss", str(at), "-i", str(video), *(["-vf", f"crop={crop}"] if crop else []),
+         "-frames:v", "1", str(out)])
+    if not out.exists():
+        raise FfmpegError(f"{video} has no frame at {at} s")
+    return out
+
+
 def retime_audio(source: Path, target: Path, tempo: float) -> Path:
     """The same audio played `tempo` times as fast, at the same pitch."""
     run(["ffmpeg", "-y", "-v", "error", "-i", str(source), "-vn", "-af", f"atempo={tempo:.3f}",

@@ -2,7 +2,10 @@
 runs/
 runs-dry/
 export/
-series/*/assets/
+series/*/assets/*
+!series/*/assets/references/
+series/*/assets/references/*
+!series/*/assets/references/faces/
 docs/
 reports/
 research_notes/

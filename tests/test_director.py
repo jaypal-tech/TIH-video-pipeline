@@ -28,8 +28,21 @@ def ctx(tmp_path, monkeypatch):
     return context
 
 
+@pytest.fixture(autouse=True)
+def complete_looks(monkeypatch):
+    """The real bible's looks are not all complete yet; the look check has its own tests."""
+    monkeypatch.setattr(director, "bible_gaps", lambda bible, number: {})
+
+
 def good() -> ShotPlan:
     return load_plan(example_plan_path("lincoln"))
+
+
+def no_stance() -> ShotPlan:
+    plan = good()
+    for shot in plan.shots:
+        shot.stance = []
+    return plan
 
 
 def bad_line() -> ShotPlan:
@@ -162,3 +175,26 @@ def test_director_prompt_carries_scene_staging_rules():
         "`keyframe` names any object or clothing state that carries from the shot before (glove off, page in hand, hat wet), so it does not change between shots.",
     ):
         assert phrase in text
+
+
+def test_director_stops_before_any_call_when_a_look_has_gaps(ctx, tmp_path, monkeypatch):
+    approve(ctx.paths, "script")
+    monkeypatch.setattr(director, "bible_gaps", lambda bible, number: {"booth": ["hair"]})
+    client = FakeClient()
+    monkeypatch.setattr(director.LlmContext, "for_run", lambda paths: make_llm(tmp_path, client))
+    with pytest.raises(director.DirectorFailed, match="missing hair"):
+        director.run_director(ctx)
+    assert client.calls == []
+
+
+def test_director_repairs_a_plan_with_no_stance(ctx, tmp_path, monkeypatch):
+    approve(ctx.paths, "script")
+    client = run(ctx, tmp_path, monkeypatch, no_stance(), good())
+    assert len(client.calls) == 2
+    assert "no stance for booth" in client.sent(1)
+    assert load_plan(plan_path(ctx.paths)) == good()
+
+
+def test_director_prompt_asks_for_a_stance_in_every_shot():
+    prompt = (ROOT / "prompts" / "director.md").read_text(encoding="utf-8")
+    assert "stance" in prompt and "hat" in prompt

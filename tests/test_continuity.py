@@ -18,7 +18,7 @@ from tih.production import load_resolved
 from tih.providers.dry import DryRunTransport
 from tih.providers.fal import GatewayContext, upload_local
 from tih.providers.pricing import read_cost
-from tih.shots import PlanError, continuity_notes, resolve_plan
+from tih.shots import PlanError, Stance, continuity_notes, resolve_plan
 from tih.stages import camera as _camera  # noqa: F401  registers the stage
 from tih.stages import plates as _plates  # noqa: F401  registers the stage
 from tih.stages import record as _record  # noqa: F401  registers the stage
@@ -108,6 +108,22 @@ def test_clip_needs_scene_rule(episode_one):
 
     with pytest.raises(PlanError, match="clip 2 has no scene rule"):
         _resolve(episode_one, edit)
+
+
+def test_stance_for_someone_not_in_cast_is_an_error(episode_one):
+    def edit(plan):
+        plan.shots[0].stance = [Stance(who="powell", pose="standing", headwear="on")]  # 1.1 casts booth only
+
+    with pytest.raises(PlanError, match="stance for powell who is not in cast"):
+        _resolve(episode_one, edit)
+
+
+def test_old_plan_without_stance_still_loads_and_resolves(episode_one):
+    def edit(plan):
+        for shot in plan.shots:
+            shot.stance = []
+
+    assert len(_resolve(episode_one, edit).shots) == 29
 
 
 def test_jump_cut_rejected(episode_one):

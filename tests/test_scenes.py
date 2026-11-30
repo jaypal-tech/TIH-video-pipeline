@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import shutil
 import threading
 import time
@@ -31,7 +32,8 @@ from tih.story.models import Evidence
 from tih.stages.scenes import FAULT_NOTE, MAX_TAIL, check_take, fault_score, played_length, read_timing, run_scenes
 from tih.stages.voice import word_difference
 from tih.story.models import Episode
-from tih.bible import load_bible
+from tih.bible import FaceFrame, Faces, file_sha256, load_bible
+from tih.briefs import ReferenceMixup
 
 ROOT = Path(__file__).parents[1]
 FILM_PLAN = ROOT / "tests" / "fixtures" / "film_plan.yaml"  # one generation per clip, as the first film
@@ -41,6 +43,7 @@ FILM_PLAN = ROOT / "tests" / "fixtures" / "film_plan.yaml"  # one generation per
 def in_repo(monkeypatch):
     monkeypatch.chdir(ROOT)
     monkeypatch.delenv("TIH_LOCKS_FILE", raising=False)
+    monkeypatch.setattr(scenes_stage, "load_faces", lambda series: Faces())  # a local faces.yaml must not change these tests
 
 
 def test_lincoln_and_tad_are_never_face_references():
@@ -966,3 +969,88 @@ def test_late_take_makes_a_longer_master_that_still_validates(staged_ctx, monkey
     assert ffmpeg.validate_master(final, min_s=low, max_s=high + OPENING_SECONDS + total) == []
     edl = yaml.safe_load((staged_ctx.paths.scope_dir / "cut_seedance" / "edl.yaml").read_text(encoding="utf-8"))
     assert next(e for e in edl if e["take"] == take.id)["duration"] == pytest.approx(played[take.id])
+
+
+@pytest.fixture
+def faced(staged_ctx, tmp_path, monkeypatch):
+    """The staged run with Booth's and Powell's face frames locked and the series switch on."""
+    faces = {}
+    for cid in ("booth", "powell"):
+        image = tmp_path / f"{cid}.png"
+        image.write_bytes(cid.encode())
+        faces[cid] = FaceFrame(image=str(image), sha256=file_sha256(image))
+    bible = load_bible("lincoln")
+    bible = bible.model_copy(update={"style": bible.style.model_copy(update={"seedance_face_frames": True})})
+    monkeypatch.setattr(scenes_stage, "load_bible", lambda series: bible)
+    monkeypatch.setattr(scenes_stage, "load_faces", lambda series: Faces(characters=faces))
+    return staged_ctx
+
+
+def _record_calls(ctx, monkeypatch):
+    transport = ctx.gateway.transport
+    asked = []
+    submit = transport.submit
+
+    def recording_submit(endpoint, arguments):
+        asked.append((endpoint, arguments))
+        return submit(endpoint, arguments)
+
+    monkeypatch.setattr(transport, "submit", recording_submit)
+    return asked
+
+
+def test_takes_with_locked_faces_use_reference_to_video(faced, monkeypatch):
+    asked = _record_calls(faced, monkeypatch)
+    run_scenes(faced, "seedance")
+    video = [(e, a) for e, a in asked if "video" in e]
+    assert {e for e, _ in video} == {"bytedance/seedance-2.0/text-to-video", "bytedance/seedance-2.0/reference-to-video"}
+    for endpoint, arguments in video:
+        if "reference" in endpoint:
+            assert arguments["image_urls"] and "@Image1" in arguments["prompt"]
+        else:
+            assert "image_urls" not in arguments and "References:" not in arguments["prompt"]
+
+
+def test_uploads_follow_the_numbers_in_the_prompt(faced, monkeypatch):
+    asked = _record_calls(faced, monkeypatch)
+    run_scenes(faced, "seedance")
+    uploads = faced.gateway.transport.uploads
+    handles = {"THE ACTOR": "booth", "THE SOLDIER": "powell"}
+    checked = 0
+    for endpoint, arguments in asked:
+        if "reference-to-video" in endpoint:
+            named = [handles[h] for _, h in re.findall(r"@Image(\d) is the face of (THE [A-Z]+)", arguments["prompt"])]
+            assert [uploads[url].stem for url in arguments["image_urls"]] == named
+            checked += 1
+    assert checked
+
+
+def test_switch_off_means_text_to_video_even_with_faces(faced, monkeypatch):
+    bible = load_bible("lincoln")
+    bible = bible.model_copy(update={"style": bible.style.model_copy(update={"seedance_face_frames": False})})
+    monkeypatch.setattr(scenes_stage, "load_bible", lambda series: bible)
+    asked = _record_calls(faced, monkeypatch)
+    run_scenes(faced, "seedance")
+    assert {e for e, _ in asked if "video" in e} == {"bytedance/seedance-2.0/text-to-video"}
+
+
+def test_second_attempt_reuses_the_uploads_and_the_references(faced, monkeypatch):
+    plan = load_resolved(faced)
+    target = next(t for t in scene_takes(plan, "seedance") if t.line and {"booth", "powell"} & {c for s in t.shots for c in s.cast})
+    _mishear(monkeypatch, faced.gateway.transport, target.line, times=1)
+    asked = _record_calls(faced, monkeypatch)
+    run_scenes(faced, "seedance")
+    uploads = faced.gateway.transport.uploads
+    retaken = [a for e, a in asked if "reference-to-video" in e and target.shots[0].line in a["prompt"]]
+    assert len(retaken) == 2 and retaken[0]["image_urls"] == retaken[1]["image_urls"]
+    assert [p.stem for p in uploads.values() if p.suffix == ".png"].count("booth") == 1
+
+
+def test_a_possible_mixup_stops_the_run_before_any_call(faced, monkeypatch):
+    bible = scenes_stage.load_bible("lincoln")
+    bible.characters["powell"].screen_name = bible.characters["booth"].screen_name
+    asked = _record_calls(faced, monkeypatch)
+    with pytest.raises(ReferenceMixup):
+        run_scenes(faced, "seedance")
+    assert asked == []
+    assert faced.gateway.transport.uploads == {}

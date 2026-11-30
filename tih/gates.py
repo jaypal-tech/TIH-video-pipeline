@@ -9,7 +9,7 @@ import json
 from datetime import UTC, datetime
 from pathlib import Path
 
-from tih.bible import file_sha256, locks_path, series_dir
+from tih.bible import faces_path, file_sha256, locks_path, series_dir
 from tih.paths import RunPaths
 from tih.shots import plan_path
 
@@ -32,10 +32,12 @@ def gate_artifacts(paths: RunPaths, gate: str) -> list[Path]:
     if gate == "script":
         return [paths.scope_dir / "writers_room" / "script.yaml"]
     if gate == "look":
+        faces = faces_path(paths.series)
         return [
             series_dir(paths.series) / "bible.yaml",
             locks_path(paths.series),
             plan_path(paths),
+            *([faces] if faces.exists() else []),
         ]
     if gate == "picture":
         return [paths.scope_dir / "cut_seedance" / "final.mp4"]  # the only flow built so far
@@ -87,6 +89,8 @@ def require_approved(paths: RunPaths, gate: str) -> None:
     current = {}
     for path in gate_artifacts(paths, gate):
         current[_name(paths, path)] = file_sha256(path) if path.is_file() else None
+    for name in approved:
+        current.setdefault(name, None)  # an approved file that has gone missing counts as changed
     changed = [name for name, digest in current.items() if approved.get(name) != digest]
     if changed:
         raise ArtifactChanged(

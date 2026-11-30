@@ -7,7 +7,7 @@ from tih.paths import RunPaths
 from tih.series import CraftTargets, SeriesConfig, load_series
 from tih.stages.record import run_record
 from tih.stages.registry import RunContext
-from tih.story.models import Beat, Canon, Clip, Episode, Evidence, Line
+from tih.story.models import NARRATOR, Beat, Canon, Clip, Delivery, Episode, Evidence, Line
 from tih.story.script import (
     EpisodeStory,
     ScriptChange,
@@ -260,3 +260,31 @@ def test_story_turn_with_unknown_beat_is_marked(record):
 
 def test_lincoln_series_has_craft_targets():
     assert load_series("lincoln").craft.turns == (4, 5)
+    assert load_series("lincoln").craft.narration_share == 0.33
+
+
+def test_pace_report_measures_narration_share(record):
+    draft, _ = record
+    script = draft.model_copy(deep=True)
+    script.runtime_s = 50
+    for beat in beats(script):
+        beat.line = None
+    narrated = beats(script)[:2]
+    for beat, words in zip(narrated, (10, 15)):
+        beat.line = Line(
+            speaker=NARRATOR,
+            text=" ".join(["word"] * words),
+            delivery=Delivery.narration,
+            evidence=Evidence.narration,
+        )
+    assert pace_report(script, story_of()).narration_share == 0.2
+
+
+def test_render_pace_lists_narration_share_target(record):
+    draft, _ = record
+    story = story_of()
+    with_share = TARGETS.model_copy(update={"narration_share": 0.33})
+    page = render_script(draft, story, pace_report(draft, story), with_share)
+    assert "| Narration share | about 33% |" in page
+    page = render_script(draft, story, pace_report(draft, story), TARGETS)
+    assert "| Narration share | — |" in page

@@ -169,6 +169,12 @@ def test_word_check_ignores_punctuation_but_not_words():
     assert word_difference("in gladness of heart.", "in the gladness of heart") is not None
 
 
+def test_word_difference_ignores_american_and_british_spelling():
+    assert word_difference("Lincoln asks Grant to the theatre.", "Lincoln asks Grant to the theater.") is None
+    assert word_difference("The centre of the colour.", "The center of the color.") is None
+    assert word_difference("to the theatre", "to the cinema") is not None
+
+
 def test_ellipsis_becomes_a_pause_not_a_word():
     assert speech_text("That means … citizenship.", "<#0.6#>") == "That means <#0.6#> citizenship."
 

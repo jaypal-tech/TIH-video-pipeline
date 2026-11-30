@@ -10,6 +10,7 @@ from tih.stages.registry import RunContext, Stage, register
 from tih.stages.story_room import PROMPTS, _tag, _yaml
 from tih.story.models import Canon, Episode
 from tih.story.script import PROTECTED, WriterResult, pace_report, check_script, render_script, render_script_changes
+from tih.story.script_critique import ScriptCritique, render_findings, verified
 from tih.story.season import SeasonPlan
 
 
@@ -64,6 +65,42 @@ def _brief(config: SeriesConfig, source: str, plan: SeasonPlan, number: int, can
     return text
 
 
+def _review(
+    llm: LlmContext,
+    system: str,
+    base: str,
+    task: str,
+    result: WriterResult,
+    number: int,
+    canon: Canon,
+    config: SeriesConfig,
+    draft: Episode | None,
+    speakers: dict[str, str],
+) -> tuple[WriterResult, str]:
+    """The critic reads the passing script; the Writer revises once; a revision that breaks a rule is not used."""
+    script_text = _tag("script", _yaml(result.script.model_dump(mode="json")))
+    critic = (PROMPTS / "script_critic.md").read_text(encoding="utf-8")
+    critique = ask_json(llm, "script_critic", critic, base + script_text + "Review this script.", ScriptCritique)
+    kept, _ = verified(critique.findings, result.script)
+    if not kept:
+        return result, render_findings([], applied=False)
+    listed = "\n".join(f"- {f.beat}: \"{f.quote}\" - {f.problem} Fix: {f.fix}" for f in kept)
+    revision = ask_json(
+        llm,
+        "writer_revise",
+        system,
+        base
+        + script_text
+        + _tag("findings", listed)
+        + f"{task} Fix these findings and change nothing else. Return the full script and the full change list "
+        "against the draft, including the changes the script already carries.",
+        WriterResult,
+    )
+    if check_script(revision.script, number, canon, config, draft, speakers):
+        return result, render_findings(kept, applied=False)
+    return revision, render_findings(kept, applied=True)
+
+
 def run_writers_room(ctx: RunContext) -> None:
     llm = LlmContext.for_run(ctx.paths)
     try:
@@ -113,7 +150,13 @@ def _run(ctx: RunContext, llm: LlmContext) -> None:
             problems = "\n".join(f"- {v.rule}: {v.detail}" for v in violations)
             raise WritersRoomFailed(f"Script still breaks the rules:\n{problems}")
 
+    review = None
+    if config.script_review:
+        result, review = _review(llm, system, base, task, result, number, canon, config, draft, speakers)
+
     stage_dir = ctx.paths.stage_dir("writers_room")
+    if review is not None:
+        (stage_dir / "critique.md").write_text(review, encoding="utf-8")
     (stage_dir / "script.yaml").write_text(
         _yaml(result.script.model_dump(mode="json")), encoding="utf-8"
     )
