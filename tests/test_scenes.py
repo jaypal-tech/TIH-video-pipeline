@@ -1197,7 +1197,7 @@ def test_an_interrupted_introduction_resumes_without_repaying(newcomers, monkeyp
     monkeypatch.setattr(transport, "wait", deaf_wait)
     with pytest.raises(NoUsableTake, match=" 2.1: "):
         run_introductions(newcomers)
-    assert load_introductions(newcomers) is None
+    assert set(load_introductions(newcomers).takes) == {"1.1"}  # the take that finished is recorded, so it stays frozen
     paid = {r.call_id for r in _take_rows(newcomers)}
     assert {r.shot for r in _take_rows(newcomers)} == {"seedance-take1.1", "seedance-take2.1"}
 
