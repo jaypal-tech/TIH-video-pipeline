@@ -135,7 +135,7 @@ def test_a_mislabelled_narration_line_is_a_violation(tmp_path, change):
 
 
 def test_the_final_beat_may_carry_narration(tmp_path):
-    assert "dramatized_close" not in _checked(tmp_path, None)
+    assert _checked(tmp_path, None) == []
 
 
 # --- the plan ---

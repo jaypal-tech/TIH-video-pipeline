@@ -119,11 +119,11 @@ def test_editing_a_dramatized_line_is_allowed(record):
     assert check_script(script, 1, canon, CONFIG, draft) == []
 
 
-def test_dramatized_final_line_is_a_violation(record):
+def test_a_dramatized_final_line_is_allowed(record):
     draft, canon = record
     script = draft.model_copy(deep=True)
     beats(script)[-1].line = Line(speaker="BOOTH", text="Done.", delivery="face", evidence="dramatized")
-    assert rules(check_script(script, 1, canon, CONFIG, draft)) == ["dramatized_close"]
+    assert check_script(script, 1, canon, CONFIG, draft) == []
 
 
 def test_no_draft_skips_the_dropped_check(record):
@@ -288,3 +288,20 @@ def test_render_pace_lists_narration_share_target(record):
     assert "| Narration share | about 33% |" in page
     page = render_script(draft, story, pace_report(draft, story), TARGETS)
     assert "| Narration share | — |" in page
+
+
+def test_story_without_flip_and_cliff_still_loads(record):
+    draft, _ = record
+    story = story_of()
+    assert story.flip is None and story.cliff is None
+    page = render_script(draft, story, pace_report(draft, story), None)
+    assert "Flip" not in page and "Cliff" not in page
+
+
+def test_render_shows_flip_and_cliff_between_turns_and_question(record):
+    draft, _ = record
+    story = story_of().model_copy(update={"flip": "Powell refuses a second time.", "cliff": "Booth turns his back on the window."})
+    page = render_script(draft, story, pace_report(draft, story), None)
+    assert "- **Flip:** Powell refuses a second time." in page
+    assert "- **Cliff:** Booth turns his back on the window." in page
+    assert page.index("- **Turns:**") < page.index("**Flip:**") < page.index("**Cliff:**") < page.index("**Ending question:**")
