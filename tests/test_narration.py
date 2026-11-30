@@ -513,7 +513,7 @@ def test_the_writer_is_told_how_the_narrator_carries_the_story():
         "`speaker: NARRATOR`, `delivery: narration`, `evidence: narration`",
         "a 14-year-old",
         "at most about 16 words",
-        "about a third of the runtime",
+        "about 15% of the runtime",
         "A beat has either a narration line or a character line",
         "A `real_words` sentence is kept whole in one beat, or at most two consecutive beats; never scatter it",
         "Character lines are short, about 5 words",
