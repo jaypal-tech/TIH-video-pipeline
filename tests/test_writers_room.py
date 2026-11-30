@@ -196,7 +196,6 @@ def test_writer_prompt_carries_the_clarity_principles():
     for phrase in (
         "scrolling",
         "frozen frame",
-        "narration is the spine",
         "imagine it removed",
         "## before you return",
         "held-back",
@@ -204,6 +203,14 @@ def test_writer_prompt_carries_the_clarity_principles():
     ):
         assert phrase in prompt, phrase
     assert "keep what already works." not in prompt
+    assert "narration is the spine" not in prompt
+
+
+def test_writer_prompt_carries_the_micro_drama_craft():
+    prompt = (ROOT / "prompts/writer.md").read_text("utf-8").lower()
+    for phrase in ("one flip", "cliff", "subtext", "on the nose", "reconstruct", "never recap", "first 3 seconds", "90 to 130"):
+        assert phrase in prompt, phrase
+    assert "never a fact" not in prompt
 
 
 def test_showrunner_prompts_state_the_unknown_and_knowledge_rules():
