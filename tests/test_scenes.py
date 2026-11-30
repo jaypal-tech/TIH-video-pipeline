@@ -29,11 +29,15 @@ from tih.stages import registry
 from tih.stages import scenes as scenes_stage
 from tih.stages.registry import RunContext, run_stage
 from tih.story.models import Evidence
-from tih.stages.scenes import FAULT_NOTE, MAX_TAIL, check_take, fault_score, played_length, read_timing, run_scenes
+from tih.stages.scenes import (
+    FAULT_NOTE, MAX_TAIL, check_take, fault_score, played_length, read_timing, run_introductions, run_scenes,
+)
 from tih.stages.voice import word_difference
 from tih.story.models import Episode
 from tih.bible import FaceFrame, Faces, file_sha256, load_bible
 from tih.briefs import ReferenceMixup
+from tih.gates import GateNotApproved
+from tih.introductions import load_introductions
 
 ROOT = Path(__file__).parents[1]
 FILM_PLAN = ROOT / "tests" / "fixtures" / "film_plan.yaml"  # one generation per clip, as the first film
@@ -1054,3 +1058,166 @@ def test_a_possible_mixup_stops_the_run_before_any_call(faced, monkeypatch):
         run_scenes(faced, "seedance")
     assert asked == []
     assert faced.gateway.transport.uploads == {}
+
+
+# --- first appearances: a new character's own take is taken once, then reused ---
+
+VIDEO_ENDPOINTS = ("text-to-video", "reference-to-video")
+
+
+@pytest.fixture
+def held(monkeypatch):
+    """The locked faces: none at first, so Booth and Powell are new in take 1.1; locking one means adding it here."""
+    faces = Faces()
+    monkeypatch.setattr(scenes_stage, "load_faces", lambda series: faces)
+    return faces
+
+
+@pytest.fixture
+def newcomers(staged_ctx, held):
+    return staged_ctx
+
+
+def _lock_face(faces, tmp_path, cid):
+    image = tmp_path / f"{cid}.png"
+    image.write_bytes(cid.encode())
+    faces.characters[cid] = FaceFrame(image=str(image), sha256=file_sha256(image))
+
+
+def _take_rows(ctx):
+    return [r for r in ctx.gateway.ledger.current() if r.shot.startswith("seedance-take")]
+
+
+def _video_requests(asked):
+    return [(e, a) for e, a in asked if e.endswith(VIDEO_ENDPOINTS)]
+
+
+def test_introductions_generate_only_the_source_takes(newcomers, monkeypatch):
+    asked = _record_calls(newcomers, monkeypatch)
+    run_introductions(newcomers)
+    rows = _take_rows(newcomers)
+    assert {r.shot for r in rows} == {"seedance-take1.1"}
+    assert [r.step for r in rows].count("scene") == 1
+    assert [e for e, _ in _video_requests(asked)] == ["bytedance/seedance-2.0/text-to-video"]
+
+
+def test_introductions_file_records_frozen_refs_clip_and_characters(newcomers, held, tmp_path):
+    _lock_face(held, tmp_path, "grant")
+    data = run_introductions(newcomers)
+    assert data == load_introductions(newcomers)
+    assert data.characters == {"booth": "1.1", "powell": "1.1"}
+    assert data.takes["1.1"].refs == []
+    assert Path(data.takes["1.1"].clip).exists()
+
+
+def test_nothing_to_introduce_makes_no_call_and_returns_none(newcomers, held, tmp_path, monkeypatch):
+    for cid in ("booth", "powell"):
+        _lock_face(held, tmp_path, cid)
+    asked = _record_calls(newcomers, monkeypatch)
+    assert run_introductions(newcomers) is None
+    assert asked == [] and _take_rows(newcomers) == [] and newcomers.gateway.transport.uploads == {}
+    assert load_introductions(newcomers) is None
+
+
+def test_a_second_introduction_run_makes_no_new_call(newcomers, monkeypatch):
+    first = run_introductions(newcomers)
+    before = [(r.call_id, r.cost_usd) for r in newcomers.gateway.ledger.current()]
+    asked = _record_calls(newcomers, monkeypatch)
+    assert run_introductions(newcomers) == first
+    assert asked == []
+    assert [(r.call_id, r.cost_usd) for r in newcomers.gateway.ledger.current()] == before
+
+
+def test_introductions_need_the_look_gate(newcomers, monkeypatch):
+    (newcomers.paths.scope_dir / "approvals" / "look.json").unlink()
+    asked = _record_calls(newcomers, monkeypatch)
+    with pytest.raises(GateNotApproved):
+        run_introductions(newcomers)
+    assert asked == []
+
+
+def test_the_full_run_makes_no_new_call_for_a_source_take(newcomers, held, tmp_path, monkeypatch):
+    run_introductions(newcomers)
+    source = {r.call_id: r for r in _take_rows(newcomers)}
+    assert {r.shot for r in source.values()} == {"seedance-take1.1"}
+    _lock_face(held, tmp_path, "booth")  # without frozen references this would change take 1.1's request
+    asked = _record_calls(newcomers, monkeypatch)
+    run_scenes(newcomers, "seedance")
+    rows = _take_rows(newcomers)
+    assert [r for r in rows if r.shot == "seedance-take1.1"] == list(source.values())
+    new = [r for r in rows if r.call_id not in source]
+    plan = load_resolved(newcomers)
+    others = {f"seedance-take{t.id}" for t in [opening_take(plan), *scene_takes(plan, "seedance")]} - {"seedance-take1.1"}
+    assert {r.shot for r in new} == others
+    assert len(_video_requests(asked)) == len([r for r in new if r.step == "scene"]) == len(others)
+    assert len(read_takes(newcomers, "scenes_seedance")) == len(others) + 1
+
+
+def test_other_takes_carry_the_new_face_after_it_is_locked(newcomers, held, tmp_path, monkeypatch):
+    run_introductions(newcomers)
+    for cid in ("booth", "powell"):
+        _lock_face(held, tmp_path, cid)
+    asked = _record_calls(newcomers, monkeypatch)
+    run_scenes(newcomers, "seedance")
+    uploads = newcomers.gateway.transport.uploads
+    later = next(a for e, a in _video_requests(asked) if "reference-to-video" in e and "@Image2" in a["prompt"])
+    assert [uploads[url].stem for url in later["image_urls"]] == ["booth", "powell"]
+    assert "@Image1 is the face of THE ACTOR" in later["prompt"]
+
+
+def test_a_character_in_two_takes_is_words_only_in_the_source_take_and_referenced_in_the_next(newcomers, held, tmp_path, monkeypatch):
+    run_introductions(newcomers)
+    _lock_face(held, tmp_path, "booth")
+    asked = _record_calls(newcomers, monkeypatch)
+    run_scenes(newcomers, "seedance")
+    source = next(r for r in _take_rows(newcomers) if r.shot == "seedance-take1.1" and r.step == "scene")
+    assert source.model.endswith("text-to-video") and "References:" not in source.prompt and source.inputs == []
+    nexts = [a for e, a in _video_requests(asked) if e.endswith("reference-to-video") and "@Image1 is the face of THE ACTOR" in a["prompt"]]
+    assert len(nexts) == 2  # takes 3.1 and 5.1 have Booth
+
+
+def test_an_interrupted_introduction_resumes_without_repaying(newcomers, monkeypatch):
+    bible = load_bible("lincoln")
+    bible.characters["lincoln"].face_reference = True  # take 2.1 introduces him: two source takes
+    monkeypatch.setattr(scenes_stage, "load_bible", lambda series: bible)
+    transport = newcomers.gateway.transport
+    wait = transport.wait
+
+    def deaf_wait(endpoint, request_id):
+        if "speech-to-text" in endpoint:
+            audio = str(transport.uploads[str(transport.requests[request_id][1]["audio_url"])])
+            if _take_dir("2.1") in audio:
+                raise ProviderError("scribe is down", status_code=503)
+        return wait(endpoint, request_id)
+
+    monkeypatch.setattr(transport, "wait", deaf_wait)
+    with pytest.raises(NoUsableTake, match=" 2.1: "):
+        run_introductions(newcomers)
+    assert load_introductions(newcomers) is None
+    paid = {r.call_id for r in _take_rows(newcomers)}
+    assert {r.shot for r in _take_rows(newcomers)} == {"seedance-take1.1", "seedance-take2.1"}
+
+    monkeypatch.setattr(transport, "wait", wait)
+    data = run_introductions(newcomers)
+    new = [r for r in _take_rows(newcomers) if r.call_id not in paid]
+    assert [(r.shot, r.step) for r in new] == [("seedance-take2.1", "transcribe")]
+    assert data.characters == {"booth": "1.1", "powell": "1.1", "lincoln": "2.1"}
+
+
+def test_a_take_without_new_characters_is_requested_as_it_was_before(held, tmp_path, monkeypatch):
+    def fingerprints(ctx):
+        return {r.shot: r.fingerprint for r in _take_rows(ctx) if r.step == "scene"}
+
+    plain = _staged(tmp_path / "plain", monkeypatch)
+    _lock_face(held, tmp_path, "booth")
+    run_scenes(plain, "seedance")
+    expected = fingerprints(plain)
+
+    held.characters.clear()
+    introduced = _staged(tmp_path / "introduced", monkeypatch)
+    run_introductions(introduced)
+    _lock_face(held, tmp_path, "booth")
+    run_scenes(introduced, "seedance")
+    got = fingerprints(introduced)
+    assert set(got) == set(expected)
+    assert {shot for shot in got if got[shot] != expected[shot]} == {"seedance-take1.1"}
