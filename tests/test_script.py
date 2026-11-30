@@ -259,8 +259,16 @@ def test_story_turn_with_unknown_beat_is_marked(record):
 
 
 def test_lincoln_series_has_craft_targets():
-    assert load_series("lincoln").craft.turns == (4, 5)
-    assert load_series("lincoln").craft.narration_share == 0.33
+    craft = load_series("lincoln").craft
+    assert craft.turns == (3, 4)
+    assert craft.narration_share == 0.15
+    assert craft.talk_share == 0.55
+
+
+def test_lincoln_ending_is_a_cliff_not_a_narrated_card():
+    ending = load_series("lincoln").ending_convention.lower()
+    assert "cliff" in ending and "optional" in ending
+    assert "narrator says" not in ending
 
 
 def test_pace_report_measures_narration_share(record):
