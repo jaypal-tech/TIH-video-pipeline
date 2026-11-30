@@ -3,7 +3,7 @@
 import math
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from tih.bible import NARRATOR_ID
 from tih.shots import ResolvedPlan, ResolvedShot
@@ -42,6 +42,9 @@ class Caption(BaseModel):
     text: str
     start: float  # seconds from the start of the as-shot episode's shots (before the opening shift)
     end: float
+    # each word of `text` (split on spaces) as (start, end) seconds from `start`, when its timings are known;
+    # never written out, so timing.yaml and captions.yaml stay as they were
+    words: list[tuple[float, float]] | None = Field(default=None, exclude=True)
 
 
 def _alone(shot: ResolvedShot) -> bool:
@@ -161,7 +164,11 @@ def _pages(lines: list[str], timings: list[dict], start_s: float, duration: floa
         end = min(start_s + float(heard[page[-1][2]]["end"]) + CAPTION_TAIL, limit)
         if number + 1 < len(pages):
             end = min(end, start_s + float(heard[pages[number + 1][0][1]]["start"]))
-        captions.append(Caption(text=" ".join(unit[0] for unit in page), start=start, end=end))
+        times = [
+            (start_s + float(heard[first]["start"]) - start, start_s + float(heard[last]["end"]) - start)
+            for text, first, last, _ in page for _ in text.split(" ")
+        ]
+        captions.append(Caption(text=" ".join(unit[0] for unit in page), start=start, end=end, words=times))
     return captions
 
 

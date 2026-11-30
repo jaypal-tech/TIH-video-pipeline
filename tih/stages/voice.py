@@ -37,13 +37,15 @@ from tih.stages.registry import RunContext, Stage, register
 
 J_CUT_LEAD = 0.25  # seconds a line may start before its first shot
 WORD = re.compile(r"[a-z0-9]+(?:'[a-z0-9]+)*")
+SPELLING = {"theater": "theatre", "center": "centre", "color": "colour"}  # a transcript may write the American spelling of a script word
+
 ORDINAL = re.compile(r"\b(\d+)(?:st|nd|rd|th)\b")
 
 
 def words(text: str) -> list[str]:
     text = text.lower().replace("’", "'").replace("‘", "'")
     text = ORDINAL.sub(r"\1", text)  # a transcript may write "14th" where the script says "14"
-    return WORD.findall(text)
+    return [SPELLING.get(word, word) for word in WORD.findall(text)]
 
 
 def word_difference(expected: str, heard: str) -> str | None:

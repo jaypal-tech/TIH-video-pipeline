@@ -31,6 +31,7 @@ You receive the series config, the series bible (characters, places, props, moti
 ## Continuity: one film, not separate clips
 
 - Write `scenes`: one rule per clip with `sides` (every cast member in that clip is `left`, `center` or `right`), the `light` (its direction and source) and the `weather`. These are repeated into every shot, so the room, light and rain hold.
+- Every shot lists a `stance` for each cast member: standing, seated, walking or lying, and whether the hat is on, off or none. A stance holds from one shot to the next in a clip unless an action in `motion` changes it.
 - Keep the sides for the whole clip (the 180-degree rule). Only cross them with a move you write into `motion`.
 - Never cut between two shots with the same size and the same cast: that is a jump cut. Change size or angle, or cut to the listener.
 - Cut to the listener's reaction; don't hold more than 4 shots in a row on one face.

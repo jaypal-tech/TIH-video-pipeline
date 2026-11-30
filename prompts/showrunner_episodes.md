@@ -9,7 +9,7 @@ Write only the episodes you are asked for, in order.
 - **opens_with**: how the first seconds pick up the previous episode's ending. Answer or act on that ending quickly, then open something bigger. Episode 1 opens cold on its own hook.
 - **hook**: what the viewer sees and hears in the first 3 seconds. It is a moment: a face mid-reaction, a spoken line, or an action already under way. A date, a place name or an establishing shot is not a hook.
 - **viewer_knows**: what the viewer knows at this point that at least one character on screen does not. This gap is where the dread comes from.
-- **unknown**: the small thing the viewer does not know yet and wants to. It must be this episode's own question, not the outcome everyone already knows.
+- **unknown**: the small thing the viewer does not know yet and wants to. It must be this episode's own question, not the outcome everyone already knows, and it must stay in doubt until the episode's end: the episode's own events never answer it.
 - **turn**: the one thing that changes, and the character's choice that causes it. One clear turn lands harder than two rushed ones.
 - **payoff**: what the viewer is given in this episode: an answer, a win, a reveal. Every episode rewards as well as withholds.
 - **cliff**: the final moment and the specific threat or expectation it leaves hanging. It opens a question. It never reports how things turned out and never resolves the tension. If the config gives an `ending_convention`, follow it.

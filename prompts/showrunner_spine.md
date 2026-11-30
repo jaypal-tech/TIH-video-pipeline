@@ -37,7 +37,7 @@ The output fields are in this order on purpose. Each one shapes the next.
 
 - **Episode titles**: if the source contains a season outline, use its episode numbers and titles exactly. Otherwise write a strong title for each episode.
 - **setups**: what is planted, where it pays off, and a rule later writers must follow to protect it. A payoff never comes before its setup.
-- **knowledge**: who learns what, in which episode, and the evidence. Use a config knowledge rule's exact `topic` when an event falls under it, and respect its `not_before`.
+- **knowledge**: who learns what, in which episode, and the evidence. Use a config knowledge rule's exact `topic` when an event falls under it, and respect its `not_before`. An entry states only what the source supports; where the source is silent on what someone learned, write that the source does not say, never an assumption.
 - **held_back**: every moment in the config with its exact name and episode. Add others only when holding them back creates real tension, not merely because they happen later.
 - **open_questions**: only what the story deliberately leaves unresolved.
 - **risks**: production and sourcing flags, such as a fact the source does not give. Keep these out of `open_questions`.

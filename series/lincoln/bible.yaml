@@ -6,6 +6,7 @@
 # id) live in locks.yaml, written by `tih lock`, not here.
 
 style:
+  seedance_face_frames: true
   look: >-
     photoreal historical drama, Washington DC April 1865, vertical 9:16
     composition, gaslight amber and moon-blue palette, light haze, wet-plate
@@ -44,6 +45,8 @@ naming_policy: appearance
 characters:
   booth:
     name: John Wilkes Booth
+    aliases: ["John Wilkes Booth", "Wilkes Booth", "Booth"]
+    reference_cue: "with a black handlebar moustache"
     name_card: "JOHN WILKES BOOTH · America's matinee idol · 26"
     episodes: [1, 2, 3, 4, 5]
     screen_name: "THE ACTOR"
@@ -60,6 +63,7 @@ characters:
       controlled and musical; gets quieter, never louder, when he means it
   powell:
     name: Lewis Powell
+    aliases: ["Lewis Powell", "Powell"]
     name_card: "LEWIS POWELL · Confederate veteran · 20"
     episodes: [1, 5]
     screen_name: "THE SOLDIER"
@@ -72,6 +76,8 @@ characters:
     voice: low and slow Deep South drawl, few words, no wasted breath
   lincoln:
     name: Abraham Lincoln
+    aliases: ["Abraham Lincoln", "President Lincoln", "Lincoln"]
+    reference_cue: "with a chin beard and swept-back hair"
     name_card: "ABRAHAM LINCOLN · President · 56"
     episodes: [1, 2]
     face_reference: false
@@ -88,6 +94,7 @@ characters:
       deep movie baritone; projecting outdoors, unhurried
   tad:
     name: Tad Lincoln
+    aliases: ["Tad Lincoln", "Tad"]
     name_card: "TAD LINCOLN · his son · 12"
     episodes: [1]
     face_reference: false
@@ -97,24 +104,30 @@ characters:
     voice: null # silent
   grant:
     name: Ulysses S. Grant
+    aliases: ["Ulysses S. Grant", "General Grant", "Grant"]
+    reference_cue: "with short dark hair and a full red-brown beard"
     name_card: "ULYSSES S. GRANT · General-in-Chief · 42"
     episodes: [2, 5]
     look: >-
-      42-year-old man, 5'8", slightly stooped, short cropped brown beard, plain
-      dark-blue undress frock coat with shoulder straps and no sash, an unlit
-      cigar in his hand
+      42-year-old man, 5'8", slightly stooped, short cropped brown hair and
+      short cropped brown beard, bareheaded, a dark slouch hat held at his side,
+      plain dark-blue undress frock coat with shoulder straps and no sash, an
+      unlit cigar in his hand
     must: [cigar unlit]
     voice: quiet, flat Midwestern (Ohio) voice, short sentences, never raised
   ford:
     name: Harry Clay Ford
-    name_card: "HARRY FORD · Ford's Theatre, box office"
+    aliases: ["Harry Clay Ford", "Harry Ford", "Harry"]
+    reference_cue: "with closely cropped hair"
+    name_card: "HARRY FORD · Ford's Theatre, ticket office"
     episodes: [2]
     look: >-
-      young man about 20, clean-shaven, quick face, shirtsleeves, waistcoat,
-      sleeve garters
+      young man about 20, short brown hair, bareheaded, clean-shaven, quick
+      face, shirtsleeves, waistcoat, sleeve garters
     voice: bright Baltimore voice, a friend's teasing tone
   mary_surratt:
     name: Mary Surratt
+    aliases: ["Mary Surratt", "Mrs. Surratt"]
     name_card: "MARY SURRATT · boarding-house owner · 42"
     episodes: [3]
     designed_face: true # attributed photographs are disputed; never match one
@@ -126,6 +139,7 @@ characters:
       low, measured Maryland alto; a churchgoer's composure that never cracks
   weichmann:
     name: Louis Weichmann
+    aliases: ["Louis Weichmann", "Weichmann"]
     name_card: "LOUIS WEICHMANN · her boarder · 22"
     episodes: [3]
     look: >-
@@ -134,6 +148,7 @@ characters:
     voice: quick, slightly nasal city clerk, raised in Philadelphia
   lloyd:
     name: John M. Lloyd
+    aliases: ["John M. Lloyd", "Lloyd"]
     name_card: "JOHN LLOYD · tavern keeper, Surrattsville"
     episodes: [3]
     look: >-
@@ -148,6 +163,7 @@ characters:
     voice: polite, neutral hotel voice
   atzerodt:
     name: George Atzerodt
+    aliases: ["George Atzerodt", "Atzerodt"]
     name_card: "GEORGE ATZERODT · carriage painter · 29"
     episodes: [4, 5]
     look: >-
@@ -158,18 +174,21 @@ characters:
       frightened
   browning:
     name: William A. Browning
+    aliases: ["William A. Browning", "Browning"]
     name_card: "WILLIAM BROWNING · the Vice President's secretary"
     episodes: [4]
     look: neat man in his 30s, dark frock coat, a document case under his arm
     voice: mild Tennessee upland accent, curious more than alarmed
   matthews:
     name: John Matthews
+    aliases: ["John Matthews", "Matthews"]
     name_card: "JOHN MATTHEWS · actor, Booth's friend"
     episodes: [5]
     look: man in his 30s, an actor's face, clean-shaven, light overcoat, top hat
     voice: null # silent in ep 5
   julia_grant:
     name: Julia Dent Grant
+    aliases: ["Julia Dent Grant", "Julia Grant", "Mrs. Grant"]
     name_card: "JULIA GRANT · the General's wife · 39"
     episodes: [5]
     look: >-
@@ -179,6 +198,7 @@ characters:
     voice: null # silent
   herold:
     name: David Herold
+    aliases: ["David Herold", "Herold"]
     name_card: "DAVID HEROLD · druggist's clerk · 22"
     episodes: [5]
     look: >-
@@ -306,3 +326,5 @@ overlays:
   name_card_size: 34
   card_size: 58
   caption_y: 1380 # above the app's bottom controls, inside the 900x1400 safe area
+  overlay_engine: remotion # panels, name cards that slide in, the spoken word in gold
+  show_tags: false # no evidence tags on screen

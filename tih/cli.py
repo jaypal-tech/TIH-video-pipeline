@@ -8,16 +8,20 @@ from tih.bible import (
     LOCKS_OVERRIDE,
     NARRATOR_ID,
     CharacterLock,
+    FaceFrame,
     PlaceLock,
     file_sha256,
     load_bible,
+    load_faces,
     load_locks,
+    save_faces,
     save_locks,
     series_dir,
 )
 from tih.budget import BudgetGuard
 from tih.gates import approve as approve_gate
 from tih.ledger import Ledger
+from tih.media import ffmpeg
 from tih.paths import RunPaths
 from tih.probe import probe_estimate, run_probe
 from tih.production import read_takes, save_pick
@@ -242,6 +246,35 @@ def lock_look(
     save_locks(series, locks)
     _mark_kept(series, root, image)
     typer.echo(f"Locked {character}'s look: {target}. Approve again with tih approve <ep> look.")
+
+
+@lock_app.command("face-reference")
+def lock_face_reference(
+    character: str,
+    image: Path | None = typer.Option(None, "--image", exists=True, dir_okay=False),
+    from_clip: Path | None = typer.Option(None, "--from-clip", exists=True, dir_okay=False),
+    at: float | None = typer.Option(None, "--at"),
+    crop: str | None = typer.Option(None, "--crop", help="w:h:x:y, for a frame cut from a clip"),
+    series: str = typer.Option(..., "--series"),
+) -> None:
+    """Lock a character's face reference: a frame cut from a generated clip, or an image."""
+    if character not in load_bible(series).characters:
+        raise typer.BadParameter(f"{character} is not in the bible")
+    if (image is None) == (from_clip is None) or (from_clip is None) != (at is None) or (image and crop):
+        raise typer.BadParameter("Give --image, or --from-clip with --at (and optionally --crop)")
+    target_dir = series_dir(series) / "assets" / "references" / "faces"
+    target_dir.mkdir(parents=True, exist_ok=True)
+    if from_clip:
+        target = ffmpeg.frame(from_clip, at, target_dir / f"{character}.png", crop)
+    else:
+        target = target_dir / f"{character}{image.suffix}"
+        shutil.copyfile(image, target)
+    faces = load_faces(series)
+    faces.characters[character] = FaceFrame(
+        image=str(target), sha256=file_sha256(target), source=str(from_clip or image), at=at, crop=crop
+    )
+    save_faces(series, faces)
+    typer.echo(f"Locked {character}'s face reference: {target}. Approve again with tih approve <ep> look.")
 
 
 @lock_app.command("place")

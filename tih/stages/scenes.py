@@ -33,8 +33,8 @@ from typing import Any
 import yaml
 
 from tih.assets import ShotRef
-from tih.bible import load_bible
-from tih.briefs import opening_brief, scene_brief
+from tih.bible import Faces, load_bible, load_faces
+from tih.briefs import check_references, opening_brief, scene_brief, scene_references
 from tih.gates import require_approved
 from tih.media import ffmpeg
 from tih.production import (
@@ -133,25 +133,33 @@ def run_scenes(ctx: RunContext, flow: Flow) -> None:
     scenes = [opening_take(plan), *scene_takes(plan, flow)]
     _one_take_per_clip(scenes[1:])
 
+    faces = load_faces(ctx.paths.series) if bible.style.seedance_face_frames else Faces()
+    listed = [scene_references(scene, faces) for scene in scenes]
+    configs = [steps["scene_seedance_ref"] if refs else config for refs in listed]
     briefs = [
         opening_brief(bible.places[scene.place], bible, False, opening=plan.opening)
-        if scene.id == OPENING_ID else scene_brief(scene, bible, False)
-        for scene in scenes
+        if scene.id == OPENING_ID else scene_brief(scene, bible, False, refs)
+        for scene, refs in zip(scenes, listed)
     ]
+    for scene, refs, prompts in zip(scenes, listed, briefs):
+        if refs:
+            check_references(scene, refs, bible, prompts["prompt_seedance"])
+    urls = [[upload_local(gateway, Path(ref.image)) for ref in refs] or None for refs in listed]
+
     failed = threading.Event()  # a take failed: no take starts after it
     interrupted = threading.Event()  # Ctrl-C: no take starts another paid attempt either
 
-    def shoot(scene: SceneTake, prompts: dict[str, Any]) -> tuple[TakeSet, Timing] | None:
+    def shoot(scene: SceneTake, prompts: dict[str, Any], step: StepConfig, image_urls: list[str] | None) -> tuple[TakeSet, Timing] | None:
         if failed.is_set() or interrupted.is_set():
             return None
         try:
-            return _shoot(ctx, gateway, config, transcribe, stage, flow, plan.episode, scene, prompts, interrupted)
+            return _shoot(ctx, gateway, step, transcribe, stage, flow, plan.episode, scene, prompts, interrupted, image_urls)
         except Exception:
             failed.set()
             raise
 
     pool = ThreadPoolExecutor(max_workers=config.parallel, thread_name_prefix=stage)
-    futures = [pool.submit(shoot, scene, prompts) for scene, prompts in zip(scenes, briefs)]
+    futures = [pool.submit(shoot, *job) for job in zip(scenes, briefs, configs, urls)]
     try:
         wait(futures)
     except BaseException:
@@ -240,6 +248,7 @@ def _shoot(
     scene: SceneTake,
     prompts: dict[str, Any],
     interrupted: threading.Event,
+    image_urls: list[str] | None,
 ) -> tuple[TakeSet, Timing]:
     """Take one scene until an attempt says its words; its chosen take and that take's timing."""
     ref = ShotRef(episode, scene.clip, f"{flow}-take{scene.id}")
@@ -255,7 +264,7 @@ def _shoot(
             "scene",
             {
                 **prompts,
-                "image_urls": None,
+                "image_urls": image_urls,
                 "duration": str(request_seconds(scene, config.duration_range)),
             },
             ref,

@@ -42,6 +42,7 @@ shots:
     duration: 2.5
     size: MCU
     cast: [booth]
+    stance: [{who: booth, pose: standing, headwear: "on"}]
     place: L1
     keyframe: 85mm medium close-up of [BOOTH] in [L1], hat brim low with drizzle beading on it, torchlight on one side of his face, eyes fixed up and past camera
     motion: Very slow push in, drizzle falling, torch flicker; he speaks quietly without moving his head
@@ -65,6 +66,7 @@ shots:
     duration: 3.0
     size: MCU
     cast: [powell]
+    stance: [{who: powell, pose: standing, headwear: "on"}]
     place: L1
     keyframe: 85mm medium close-up of [POWELL] in [L1], a head taller than the people around him, rain on his hat, eyes on a distant window
     motion: Static; rain; he speaks a short line with minimal mouth movement
@@ -77,6 +79,7 @@ shots:
     duration: 2.5
     size: MCU
     cast: [booth]
+    stance: [{who: booth, pose: standing, headwear: "on"}]
     place: L1
     keyframe: 85mm medium close-up of [BOOTH] in [L1] turning his head toward camera-left
     motion: He turns to the man beside him and speaks
@@ -89,6 +92,7 @@ shots:
     duration: 1.5
     size: CU
     cast: [powell]
+    stance: [{who: powell, pose: standing, headwear: "on"}]
     place: L1
     keyframe: 85mm close-up of [POWELL]'s eyes and brow, unblinking, rain on his face
     motion: Hold; a single raindrop runs down; no blink
@@ -98,6 +102,7 @@ shots:
     duration: 2.0
     size: TWO
     cast: [booth, powell]
+    stance: [{who: booth, pose: standing, headwear: "on"}, {who: powell, pose: standing, headwear: "on"}]
     place: L1
     keyframe: 50mm two-shot of [BOOTH] and [POWELL] in [L1], crowd pressing around them, torches between them
     motion: Crowd jostles left to right, torches cross the frame between them
@@ -126,6 +131,7 @@ shots:
     duration: 3.5
     size: MCU
     cast: [lincoln]
+    stance: [{who: lincoln, pose: standing, headwear: "none"}]
     place: L2
     keyframe: 85mm medium close-up of [LINCOLN] in [L2], reading from a loose page held in one hand, candlelight from frame left
     motion: He reads aloud, eyes on the page, slight sway of the page
@@ -148,6 +154,7 @@ shots:
     duration: 1.5
     size: CU
     cast: [booth]
+    stance: [{who: booth, pose: standing, headwear: "on"}]
     place: L1
     keyframe: 85mm close-up of [BOOTH] among the crowd in [L1], rain on his mustache, expression unmoved
     motion: Hold; others shift around him; he stays still
@@ -157,6 +164,7 @@ shots:
     duration: 2.0
     size: MEDIUM
     cast: [tad]
+    stance: [{who: tad, pose: standing, headwear: "none"}]
     place: L2
     keyframe: 50mm medium shot just inside the window in [L2], low angle, [TAD] on the floor reaching up as a page falls
     motion: The page drops and the boy catches it before it lands
@@ -168,6 +176,7 @@ shots:
     duration: 2.0
     size: CU
     cast: [tad]
+    stance: [{who: tad, pose: standing, headwear: "none"}]
     place: L2
     keyframe: 85mm close-up of [TAD] holding a page, candlelight, looking up
     motion: He smooths the page and glances up at his father
@@ -178,6 +187,7 @@ shots:
     duration: 2.0
     size: INSERT
     cast: [booth]
+    stance: [{who: booth, pose: standing, headwear: "on"}]
     place: L1
     keyframe: Close insert of the black kid glove on [BOOTH]'s hand in [L1], face out of frame, rain, torchlight
     motion: He pulls the glove off one finger at a time
@@ -187,6 +197,7 @@ shots:
     duration: 3.0
     size: MCU
     cast: [booth]
+    stance: [{who: booth, pose: standing, headwear: "on"}]
     place: L1
     keyframe: 85mm medium close-up of [BOOTH] in [L1], glove in hand, eyes on the distant window
     motion: He speaks low, eyes never leaving the window
@@ -197,6 +208,7 @@ shots:
     duration: 3.5
     size: MCU
     cast: [powell]
+    stance: [{who: powell, pose: standing, headwear: "on"}]
     place: L1
     keyframe: 85mm medium close-up of [POWELL] in [L1], unmoving
     motion: He answers flatly, no other movement
@@ -207,6 +219,7 @@ shots:
     duration: 2.0
     size: MCU
     cast: [booth]
+    stance: [{who: booth, pose: standing, headwear: "on"}]
     place: L1
     keyframe: 85mm medium close-up of [BOOTH] in [L1]
     motion: A slow, thin smile forms
@@ -216,6 +229,7 @@ shots:
     duration: 2.5
     size: INSERT
     cast: [booth]
+    stance: [{who: booth, pose: standing, headwear: "on"}]
     place: L1
     keyframe: Close insert of [BOOTH]'s hand in [L1] pulling on a black kid glove, face out of frame, torchlight
     motion: He fastens the glove at the wrist
@@ -226,6 +240,7 @@ shots:
     duration: 2.5
     size: CU
     cast: [lincoln]
+    stance: [{who: lincoln, pose: standing, headwear: "none"}]
     place: L2
     keyframe: 85mm close-up of [LINCOLN] in [L2], a page held close to the candle, the flame lighting his lined face
     motion: He reads slowly, eyes on the page
@@ -246,6 +261,7 @@ shots:
     duration: 1.0
     size: ECU
     cast: [booth]
+    stance: [{who: booth, pose: standing, headwear: "on"}]
     place: L1
     keyframe: Extreme close-up of [BOOTH]'s eyes in [L1], torchlight, rain
     motion: His eyes narrow slightly
@@ -255,6 +271,7 @@ shots:
     duration: 3.5
     size: CU
     cast: [lincoln]
+    stance: [{who: lincoln, pose: standing, headwear: "none"}]
     place: L2
     keyframe: 85mm close-up of [LINCOLN] in [L2] lifting his eyes from the page to the crowd below
     motion: He looks up and speaks out over the crowd
@@ -268,6 +285,7 @@ shots:
     duration: 3.5
     size: WIDE
     cast: [lincoln]
+    stance: [{who: lincoln, pose: standing, headwear: "none"}]
     place: L2
     keyframe: 28mm wide from just behind [LINCOLN]'s shoulder in [L2], looking down at the crowd of torches and umbrellas, one black slouch hat in the middle
     motion: Slow push down toward the crowd; everyone shifts except the black hat
@@ -278,6 +296,7 @@ shots:
     duration: 4.0
     size: CU
     cast: [booth]
+    stance: [{who: booth, pose: standing, headwear: "on"}]
     place: L1
     keyframe: 85mm close-up of [BOOTH] in [L1], rain running down his face, men cheering around him, out of focus
     motion: Men around him raise their arms; he stays still and speaks low, sideways
@@ -288,6 +307,7 @@ shots:
     duration: 1.5
     size: CU
     cast: [powell]
+    stance: [{who: powell, pose: standing, headwear: "on"}]
     place: L1
     keyframe: 85mm close-up of [POWELL] in [L1] turning his head toward camera-right
     motion: He turns his eyes from the window to the man beside him
@@ -297,6 +317,7 @@ shots:
     duration: 1.5
     size: CU
     cast: [booth]
+    stance: [{who: booth, pose: standing, headwear: "on"}]
     place: L1
     keyframe: 85mm close-up of [BOOTH] in [L1] beginning to turn away from the window
     motion: He turns his back on the window, slow and deliberate
@@ -307,6 +328,7 @@ shots:
     duration: 3.5
     size: MCU
     cast: [booth]
+    stance: [{who: booth, pose: standing, headwear: "on"}]
     place: L1
     keyframe: 85mm medium close-up of [BOOTH] in [L1], back to the window, speaking past a broad dark shoulder in soft focus in the foreground, no second face in frame
     motion: He speaks quietly, still, one breath
@@ -317,6 +339,7 @@ shots:
     duration: 2.5
     size: WIDE
     cast: [booth, powell, lincoln]
+    stance: [{who: booth, pose: standing, headwear: "on"}, {who: powell, pose: standing, headwear: "on"}, {who: lincoln, pose: standing, headwear: "none"}]
     place: L1
     keyframe: 28mm wide of [L1], [BOOTH] and [POWELL] pushing out through the crowd toward camera, [LINCOLN] small in the lit window far behind
     motion: The two men walk out of frame; the crowd closes behind them

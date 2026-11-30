@@ -11,6 +11,7 @@ from tih.stages.record import run_record
 from tih.stages.registry import RunContext
 from tih.story.models import Episode
 from tih.story.script import EpisodeStory, ScriptChange, Turn, WriterResult
+from tih.story.script_critique import ScriptCritique, ScriptFinding
 
 from test_season import valid_plan
 from test_story_stages import FakeClient, make_llm, reply
@@ -176,6 +177,108 @@ def test_script_gate_detects_edit_after_approval(locked, tmp_path, monkeypatch):
 
 
 def test_no_story_names_in_writer_engine():
-    for path in ("tih/stages/writers_room.py", "tih/story/script.py", "prompts/writer.md"):
+    for path in (
+        "tih/stages/writers_room.py",
+        "tih/story/script.py",
+        "prompts/writer.md",
+        "prompts/showrunner_episodes.md",
+        "prompts/showrunner_spine.md",
+        "prompts/critic.md",
+        "prompts/script_critic.md",
+        "tih/story/script_critique.py",
+    ):
         text = (ROOT / path).read_text("utf-8")
         assert not any(name in text for name in ("Lincoln", "Booth", "Surratt")), path
+
+
+def test_writer_prompt_carries_the_clarity_principles():
+    prompt = (ROOT / "prompts/writer.md").read_text("utf-8").lower()
+    for phrase in (
+        "scrolling",
+        "frozen frame",
+        "narration is the spine",
+        "imagine it removed",
+        "## before you return",
+        "held-back",
+        "restructure",
+    ):
+        assert phrase in prompt, phrase
+    assert "keep what already works." not in prompt
+
+
+def test_showrunner_prompts_state_the_unknown_and_knowledge_rules():
+    episodes = (ROOT / "prompts/showrunner_episodes.md").read_text("utf-8")
+    spine = (ROOT / "prompts/showrunner_spine.md").read_text("utf-8")
+    assert "stay in doubt" in episodes
+    assert "source does not say" in spine
+
+
+def reviewing(monkeypatch):
+    config = load_series("lincoln").model_copy(update={"script_review": True})
+    monkeypatch.setattr(writers_room, "load_series", lambda series: config)
+
+
+def hook_finding(result: WriterResult, quote="One shot.") -> ScriptFinding:
+    beat = next(b for c in result.script.clips for b in c.beats if b.line and b.line.text == "One shot. From here.")
+    return ScriptFinding(beat=beat.id, quote=quote, problem="It tells the viewer nothing new.", fix="Say who is at risk.")
+
+
+def revised(season, text="Right here. One shot.") -> WriterResult:
+    result = sharpened(season)
+    beat = next(b for c in result.script.clips for b in c.beats if b.line and b.line.text == "One shot. From here.")
+    beat.line.text = text
+    result.changes.append(ScriptChange(beat=beat.id, before="One shot. From here.", after=text, reason="Names the risk."))
+    return result
+
+
+def test_review_off_makes_no_extra_calls(locked, tmp_path, monkeypatch):
+    _, llm, stage = run(locked, tmp_path, monkeypatch, sharpened(locked))
+    assert roles(llm) == ["writer"]
+    assert not (stage / "critique.md").exists()
+
+
+def test_review_with_no_verified_findings_keeps_the_script(locked, tmp_path, monkeypatch):
+    reviewing(monkeypatch)
+    first = sharpened(locked)
+    _, llm, stage = run(locked, tmp_path, monkeypatch, first, ScriptCritique(findings=[]))
+    assert roles(llm) == ["writer", "script_critic"]
+    assert Episode(**yaml.safe_load((stage / "script.yaml").read_text("utf-8"))) == first.script
+    assert "Nothing to change" in (stage / "critique.md").read_text("utf-8")
+
+
+def test_review_revision_is_applied(locked, tmp_path, monkeypatch):
+    reviewing(monkeypatch)
+    first = sharpened(locked)
+    second = revised(locked)
+    critique = ScriptCritique(findings=[hook_finding(first)])
+    client, llm, stage = run(locked, tmp_path, monkeypatch, first, critique, second)
+    assert roles(llm) == ["writer", "script_critic", "writer_revise"]
+    assert "Right here. One shot." in (stage / "script.yaml").read_text("utf-8")
+    assert "was applied" in (stage / "critique.md").read_text("utf-8")
+    assert "It tells the viewer nothing new." in client.sent(2)
+    changes = (stage / "changes.md").read_text("utf-8")
+    assert changes.count("Sharper hook.") == 1 and changes.count("Names the risk.") == 1
+
+
+def test_revision_that_breaks_a_rule_falls_back_to_the_first_script(locked, tmp_path, monkeypatch):
+    reviewing(monkeypatch)
+    first = sharpened(locked)
+    critique = ScriptCritique(findings=[hook_finding(first)])
+    _, llm, stage = run(locked, tmp_path, monkeypatch, first, critique, dropped(locked))
+    assert roles(llm) == ["writer", "script_critic", "writer_revise"]
+    assert Episode(**yaml.safe_load((stage / "script.yaml").read_text("utf-8"))) == first.script
+    assert "not applied" in (stage / "critique.md").read_text("utf-8")
+
+
+def test_critic_findings_with_invented_quotes_are_dropped_before_revising(locked, tmp_path, monkeypatch):
+    reviewing(monkeypatch)
+    first = sharpened(locked)
+    critique = ScriptCritique(findings=[hook_finding(first, quote="words nobody wrote")])
+    _, llm, stage = run(locked, tmp_path, monkeypatch, first, critique)
+    assert roles(llm) == ["writer", "script_critic"]
+    assert "Nothing to change" in (stage / "critique.md").read_text("utf-8")
+
+
+def test_script_critic_is_bound_by_the_held_back_list_and_the_ledger():
+    prompt = (ROOT / "prompts/script_critic.md").read_text("utf-8").lower()
+    assert "held-back" in prompt and "ledger" in prompt

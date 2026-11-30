@@ -4,14 +4,15 @@ from pathlib import Path
 import pytest
 import yaml
 
-from tih.bible import load_bible
+from tih import briefs
+from tih.bible import FaceFrame, Faces, file_sha256, load_bible
 from tih.briefs import (
     SCORE_WORDS, SHOT_HEADER, SPOKEN, cue_brief, keyframe_brief, motion_brief, opening_brief, scene_brief, speech_settings,
-    voice_design_brief, voice_preview, _setting_words, _sound_list,
+    voice_design_brief, voice_preview, check_references, scene_references, scrub_names, _setting_words, _sound_list,
 )
 from tih.paths import RunPaths
 from tih.scenes import FLOWS, scene_takes
-from tih.shots import Cue, Opening, example_plan_path, load_plan, resolve_plan
+from tih.shots import Cue, Opening, Stance, example_plan_path, load_plan, resolve_plan
 from tih.stages import record  # noqa: F401  registers the record stage
 from tih.stages.registry import RunContext, run_stage
 from tih.story.models import Episode
@@ -425,3 +426,184 @@ def test_a_take_that_changes_place_sets_each_shot(plan, bible):
         assert rest.startswith("Setting: " + bible.places[shot.place].scene_look + " ")
         others = {p for p in {s.place for s in take.shots} if p != shot.place}
         assert not any(bible.places[p].scene_look in paragraph for p in others)
+
+
+def test_alias_in_action_text_becomes_the_handle(bible):
+    assert scrub_names("Grant settles his hat.", bible) == "the 42-year-old man settles his hat."
+
+
+def test_alias_inside_quoted_dialogue_is_left_alone(bible):
+    text = 'Grant nods and says "Mrs. Grant wants the train" before Grant leaves.'
+    assert scrub_names(text, bible) == (
+        'the 42-year-old man nods and says "Mrs. Grant wants the train" before the 42-year-old man leaves.'
+    )
+
+
+def test_ford_theatre_is_not_changed(bible):
+    assert scrub_names("Harry looks up at Ford's Theatre.", bible) == "the young man about 20 looks up at Ford's Theatre."
+
+
+def test_longest_alias_wins(bible):
+    assert scrub_names("Harry Clay Ford smiles.", bible) == "the young man about 20 smiles."
+
+
+def test_prompts_without_names_are_unchanged(plan, bible):
+    for take in scene_takes(plan, "seedance"):
+        prompt = scene_brief(take, bible, plate=False)["prompt_seedance"]
+        assert scrub_names(prompt, bible) == prompt
+
+
+def test_names_in_shot_text_and_sound_never_reach_the_prompt(plan, bible):
+    take = next(t for t in scene_takes(plan, "seedance") if t.shots[0].cast)
+    shots = [s.model_copy(update={"keyframe": "Grant stands.", "motion": "Booth waits.", "sound": "Lincoln breathes"}) for s in take.shots]
+    prompt = scene_brief(take.model_copy(update={"shots": shots}), bible, plate=False)["prompt_seedance"]
+    assert not {"Grant", "Booth", "Lincoln"} & set(re.findall(r"\w+", re.sub(r'"[^"]*"', "", prompt)))
+
+
+def faces_for(tmp_path, *character_ids):
+    faces = {}
+    for cid in character_ids:
+        image = tmp_path / f"{cid}.png"
+        image.write_bytes(cid.encode())
+        faces[cid] = FaceFrame(image=str(image), sha256=file_sha256(image))
+    return Faces(characters=faces)
+
+
+@pytest.fixture
+def duo(plan):
+    return next(t for t in scene_takes(plan, "seedance") if {"booth", "powell"} <= {c for s in t.shots for c in s.cast})
+
+
+def test_faces_come_first_in_cast_order(duo, tmp_path):
+    cast = list(dict.fromkeys(c for s in duo.shots for c in s.cast))
+    listed = scene_references(duo, faces_for(tmp_path, "powell", "booth"))
+    assert [ref.key for ref in listed] == [c for c in cast if c in ("booth", "powell")]
+
+
+def test_only_characters_in_the_take_get_a_face(duo, tmp_path):
+    assert [ref.key for ref in scene_references(duo, faces_for(tmp_path, "booth", "grant"))] == ["booth"]
+
+
+def test_references_are_capped(duo, tmp_path, monkeypatch):
+    monkeypatch.setattr(briefs, "MAX_REFERENCES", 1)
+    assert len(scene_references(duo, faces_for(tmp_path, "booth", "powell"))) == 1
+
+
+def test_face_sentence_uses_the_handle_and_cue_never_the_name(duo, bible, tmp_path):
+    bible.characters["booth"].reference_cue = "the man with the handlebar moustache"
+    listed = scene_references(duo, faces_for(tmp_path, "booth", "powell"))
+    prompt = scene_brief(duo, bible, plate=False, references=listed)["prompt_seedance"]
+    first = f"@Image1 is the face of {'THE ACTOR' if listed[0].key == 'booth' else 'THE SOLDIER'}"
+    assert first in prompt
+    assert ", the man with the handlebar moustache: keep exactly this face and hair; copy only who they are, " \
+           "not their pose, expression, clothes or the room." in prompt
+    assert "Booth" not in prompt and "Powell" not in prompt
+
+
+def test_images_are_numbered_in_list_order(duo, bible, tmp_path):
+    listed = scene_references(duo, faces_for(tmp_path, "booth", "powell"))
+    prompt = scene_brief(duo, bible, plate=False, references=listed)["prompt_seedance"]
+    handles = {"booth": "THE ACTOR", "powell": "THE SOLDIER"}
+    assert re.findall(r"@Image(\d) is the face of (THE [A-Z]+)", prompt) == [
+        (str(n), handles[ref.key]) for n, ref in enumerate(listed, start=1)]
+
+
+def test_references_follow_the_style_paragraph_and_say_hidden_faces_stay_hidden(duo, bible, tmp_path):
+    listed = scene_references(duo, faces_for(tmp_path, "booth"))
+    paragraphs = scene_brief(duo, bible, plate=False, references=listed)["prompt_seedance"].split("\n\n")
+    assert paragraphs[1].startswith("References: @Image1 is the face of THE ACTOR")
+    assert paragraphs[1].count("A character whose face is unseen in a shot keeps it unseen.") == 1
+
+
+def test_a_take_without_references_has_no_references_paragraph(duo, bible):
+    prompt = scene_brief(duo, bible, plate=False)["prompt_seedance"]
+    assert "References:" not in prompt and "@Image" not in prompt
+
+
+def checked(duo, bible, tmp_path, mutate=None):
+    listed = scene_references(duo, faces_for(tmp_path, "booth", "powell"))
+    prompt = scene_brief(duo, bible, plate=False, references=listed)["prompt_seedance"]
+    if mutate:
+        listed, prompt = mutate(listed, prompt)
+    check_references(duo, listed, bible, prompt)
+
+
+def test_a_correct_take_passes_the_check(duo, bible, tmp_path):
+    checked(duo, bible, tmp_path)
+
+
+def test_two_characters_with_one_handle_are_refused(duo, bible, tmp_path):
+    bible.characters["powell"].screen_name = bible.characters["booth"].screen_name
+    with pytest.raises(briefs.ReferenceMixup, match="same name"):
+        checked(duo, bible, tmp_path)
+
+
+def test_two_pictures_that_are_one_file_are_refused(duo, bible, tmp_path):
+    def same(listed, prompt):
+        return [listed[0], briefs.SceneReference(listed[1].key, listed[0].image)], prompt
+    with pytest.raises(briefs.ReferenceMixup, match="same file"):
+        checked(duo, bible, tmp_path, same)
+
+
+def test_a_picture_that_is_not_the_characters_is_refused(duo, bible, tmp_path):
+    def swapped(listed, prompt):
+        return [briefs.SceneReference(listed[0].key, str(tmp_path / "grant.png")), listed[1]], prompt
+    with pytest.raises(briefs.ReferenceMixup, match="not .* picture"):
+        checked(duo, bible, tmp_path, swapped)
+
+
+def test_prompt_numbers_must_match_the_list(duo, bible, tmp_path):
+    def renumbered(listed, prompt):
+        return listed, prompt.replace("@Image2", "@Image3")
+    with pytest.raises(briefs.ReferenceMixup, match="numbers"):
+        checked(duo, bible, tmp_path, renumbered)
+
+
+def test_a_missing_picture_sentence_is_refused(duo, bible, tmp_path):
+    def dropped(listed, prompt):
+        return listed + [briefs.SceneReference("grant", str(tmp_path / "grant.png"))], prompt
+    with pytest.raises(briefs.ReferenceMixup):
+        checked(duo, bible, tmp_path, dropped)
+
+
+def _with_stance(take, who, poses):
+    shots = [
+        shot.model_copy(update={"stance": [Stance(who=who, pose=pose, headwear="off")]})
+        for shot, pose in zip(take.shots, poses)
+    ]
+    return take.model_copy(update={"shots": shots})
+
+
+def _consecutive_on_one_person(plan):
+    for take in scene_takes(plan, "seedance"):
+        for first, second in zip(take.shots, take.shots[1:]):
+            common = [who for who in first.cast if who in second.cast]
+            if common:
+                return take, common[0]
+    raise AssertionError("no take has the same person in two shots in a row")
+
+
+def test_seedance_prompt_states_pose_and_headwear(plan, bible):
+    take = next(t for t in scene_takes(plan, "seedance") if t.shots[0].cast)
+    who = take.shots[0].cast[0]
+    staged = _with_stance(take, who, ["seated"] + ["standing"] * (len(take.shots) - 1))
+    first = scene_brief(staged, bible, plate=False)["prompt_seedance"].split("\n\n")
+    shot_one = next(p for p in first if SHOT_HEADER.match(p))
+    assert "seated, hat off" in shot_one
+
+
+def test_seedance_prompt_carries_an_unchanged_stance(plan, bible):
+    take, who = _consecutive_on_one_person(plan)
+    staged = _with_stance(take, who, ["seated"] * len(take.shots))
+    paragraphs = [p for p in scene_brief(staged, bible, plate=False)["prompt_seedance"].split("\n\n") if SHOT_HEADER.match(p)]
+    cast = [i for i, shot in enumerate(staged.shots) if who in shot.cast]
+    assert "still seated" not in paragraphs[cast[0]]
+    later = [i for i in cast[1:] if who in staged.shots[i - 1].cast]
+    assert later and "still seated, hat off" in paragraphs[later[0]]
+
+
+def test_a_shot_without_stance_reads_as_before(plan, bible):
+    take = next(t for t in scene_takes(plan, "seedance") if t.shots[0].cast)
+    bare = take.model_copy(update={"shots": [shot.model_copy(update={"stance": []}) for shot in take.shots]})
+    prompt = scene_brief(bare, bible, plate=False)["prompt_seedance"]
+    assert "hat off" not in prompt and "still " not in prompt.split("Voices:")[0].lower().replace("still shot", "")

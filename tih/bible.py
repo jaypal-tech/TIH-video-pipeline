@@ -11,6 +11,7 @@ import hashlib
 import os
 import re
 from pathlib import Path
+from typing import Literal
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field
@@ -41,6 +42,7 @@ class Style(BaseModel):
     sound_period: str = ""
     grade: Grade = Field(default_factory=Grade)
     scene_look: str = ""  # one style sentence for whole-scene video prompts
+    seedance_face_frames: bool = False  # takes with a locked face frame are generated with that frame as a reference
 
 
 class Character(BaseModel):
@@ -57,6 +59,8 @@ class Character(BaseModel):
     screen_name: str | None = None  # what a scene prompt calls them, e.g. THE ACTOR
     scene_look: str | None = None  # how a scene prompt describes them
     scene_voice: str | None = None  # how a scene prompt describes their voice
+    aliases: list[str] = Field(default_factory=list)  # names a scene prompt must never carry outside a spoken line
+    reference_cue: str | None = None  # what sets this person apart, said beside their face reference
 
 
 class Narrator(BaseModel):
@@ -108,6 +112,17 @@ class OverlayStyle(BaseModel):
     brand_name: str = ""  # shown small in the corner, and under the closing card
     brand_tagline: str = ""
     time_kicker: str = ""  # a label above each time super, e.g. "On this day"
+    # how the text is drawn: ffmpeg drawtext, or the panels and slide-ins of tih/graphics (Remotion)
+    overlay_engine: Literal["ffmpeg", "remotion"] = "ffmpeg"
+    show_tags: bool = True  # evidence tags and supers; false draws neither, in either engine
+    # the Remotion engine only: caption size, and the tops of the name card and the caption on wider
+    # shots and on close-ups, where a face reaches down to the card's usual place
+    panel_caption_size: int = 66
+    card_left: int = 72
+    card_top: int = 1236
+    caption_top: int = 1415
+    card_top_close: int = 1340
+    caption_top_close: int = 1530
 
 
 class Bible(BaseModel):
@@ -150,6 +165,24 @@ class Locks(BaseModel):
     places: dict[str, PlaceLock] = Field(default_factory=dict)
 
 
+class FaceFrame(BaseModel):
+    """One frame of a generated clip, cut to the person's head and shoulders, sent with every take they are in."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    image: str
+    sha256: str
+    source: str | None = None
+    at: float | None = None
+    crop: str | None = None
+
+
+class Faces(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    characters: dict[str, FaceFrame] = Field(default_factory=dict)
+
+
 class NotLocked(RuntimeError):
     """A character needed by a shot has no locked look or voice yet."""
 
@@ -188,6 +221,22 @@ def save_locks(series: str, locks: Locks) -> None:
     locks_path(series).write_text(
         yaml.safe_dump(data, allow_unicode=True, sort_keys=True), encoding="utf-8"
     )
+
+
+def faces_path(series: str) -> Path:
+    return series_dir(series) / "faces.yaml"
+
+
+def load_faces(series: str) -> Faces:
+    path = faces_path(series)
+    if not path.exists():
+        return Faces()
+    return Faces.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")) or {})
+
+
+def save_faces(series: str, faces: Faces) -> None:
+    data = faces.model_dump(mode="json", exclude_none=True)
+    faces_path(series).write_text(yaml.safe_dump(data, allow_unicode=True, sort_keys=True), encoding="utf-8")
 
 
 def file_sha256(path: Path) -> str:
@@ -246,6 +295,19 @@ def require_look(locks: Locks, character_id: str) -> CharacterLock:
     if lock.reference_sha256 and file_sha256(reference) != lock.reference_sha256:
         raise NotLocked(f"Reference for {character_id} changed after it was locked")
     return lock
+
+
+def face_file(faces: Faces, character_id: str) -> Path | None:
+    """The locked face frame, checking the file is the one approved; None when the character has none."""
+    face = faces.characters.get(character_id)
+    if not face:
+        return None
+    image = Path(face.image)
+    if not image.exists():
+        raise NotLocked(f"Face reference for {character_id} is missing: {image}")
+    if file_sha256(image) != face.sha256:
+        raise NotLocked(f"Face reference for {character_id} changed after it was locked")
+    return image
 
 
 def require_plate(locks: Locks, place_id: str) -> PlaceLock:

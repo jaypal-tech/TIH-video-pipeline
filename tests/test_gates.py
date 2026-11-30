@@ -4,8 +4,10 @@ import pytest
 from typer.testing import CliRunner
 
 from tih.cli import app
-from tih.gates import ArtifactChanged, GateNotApproved, approve, require_approved
+from tih.bible import faces_path, locks_path
+from tih.gates import ArtifactChanged, GateNotApproved, approve, gate_artifacts, require_approved
 from tih.paths import RunPaths
+from tih.shots import plan_path
 
 STORY_FILES = ("season_plan.yaml", "season_ledger.yaml", "bible.yaml")
 
@@ -62,3 +64,23 @@ def test_cli_approves_the_story_gate(paths, tmp_path):
     assert result.exit_code == 0, result.output
     assert "story: approved" in result.output
     require_approved(paths, "story")
+
+
+def test_look_gate_covers_faces_yaml_only_when_it_exists(paths, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "series" / "demo").mkdir(parents=True)
+    assert faces_path("demo") not in gate_artifacts(paths, "look")
+    faces_path("demo").write_text("characters: {}\n")
+    assert faces_path("demo") in gate_artifacts(paths, "look")
+
+
+def test_deleting_an_approved_faces_file_stops_the_look_gate(paths, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "series" / "demo").mkdir(parents=True)
+    plan_path(paths).parent.mkdir(parents=True, exist_ok=True)
+    for file in (tmp_path / "series" / "demo" / "bible.yaml", locks_path("demo"), plan_path(paths), faces_path("demo")):
+        file.write_text("v1\n")
+    approve(paths, "look")
+    faces_path("demo").unlink()
+    with pytest.raises(ArtifactChanged, match="faces.yaml"):
+        require_approved(paths, "look")

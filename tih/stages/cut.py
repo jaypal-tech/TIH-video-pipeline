@@ -15,24 +15,28 @@
    and narration.
 5. Text: the title block over the opening; caption pages timed to the words
    the model and the narrator spoke; tags, name cards, supers and the TRUE
-   card drawn over the clean picture; the white flash at the end.
+   card drawn over the clean picture; the white flash at the end. A series
+   whose overlay_engine is remotion gets them as one transparent film from
+   tih/graphics, laid over the graded picture, when Node and its packages are
+   installed; otherwise ffmpeg drawtext draws them.
 6. Check: validate_master must return no problems, or the stage fails.
 """
 
 import json
+import sys
 from functools import partial
 from pathlib import Path
 
 import yaml
 
-from tih.bible import Bible, Grade, load_bible
-from tih.media import ffmpeg
-from tih.media.overlays import Text, drawtext_filters, opening_title
+from tih.bible import Bible, Grade, OverlayStyle, load_bible
+from tih.media import ffmpeg, remotion
+from tih.media.overlays import Text, drawtext_filters, opening_title, overlay_props
 from tih.media.overlays import filters as overlay_filters
 from tih.production import load_resolved, read_takes
 from tih.scenes import (
     MAX_TAKE_SECONDS, OPENING_ID, OPENING_SECONDS, Caption, Flow, SceneTake, as_shot, moved_captions, narration_extras,
-    narration_pages, narration_starts, opening_take, retimed, scene_takes, shifted, without_overlap,
+    caption_pages, narration_pages, narration_starts, opening_take, retimed, scene_takes, shifted, without_overlap,
 )
 from tih.series import load_series
 from tih.shots import ResolvedPlan
@@ -40,6 +44,7 @@ from tih.stages.narration import read_narration
 from tih.stages.performance import source_seconds
 from tih.stages.registry import RunContext, Stage, register
 from tih.stages.scenes import read_shots, read_timing
+from tih.stages.voice import word_timings_path
 from tih.story.models import Episode
 
 SAMPLE_RATE = 48000
@@ -124,6 +129,43 @@ def video_chain(
             chain.append(f"fade=t=out:st={shot.start_s + shot.flash_at:.3f}:d={FLASH_SECONDS}:color=white")
     chain.append("format=yuv420p")
     return chain
+
+
+def overlay_chain(bible: Bible, picture: ResolvedPlan) -> str:
+    """The filter graph for a rendered overlay (input 2): grade the picture, lay the overlay on it, then
+    the flashes and pixel format, in the order `video_chain` draws its text."""
+    after = [f"fade=t=out:st={shot.start_s + shot.flash_at:.3f}:d={FLASH_SECONDS}:color=white"
+             for shot in picture.shots if shot.flash_at is not None]
+    graded = ",".join(grade_filters(bible.style.grade)) or "null"
+    return f"[0:v]{graded}[graded];[graded][2:v]overlay=0:0:eof_action=pass,{','.join(after + ['format=yuv420p'])}[v]"
+
+
+def uses_remotion(style: OverlayStyle) -> bool:
+    """Whether the text is a Remotion overlay: the series asks for it and Node and its packages are installed."""
+    if style.overlay_engine != "remotion":
+        return False
+    if not remotion.available():
+        print("Remotion is not installed (npm ci in tih/graphics): drawing the text with ffmpeg", file=sys.stderr)
+        return False
+    return True
+
+
+def with_word_times(captions: list[Caption], takes: list[SceneTake], chosen: dict) -> list[Caption]:
+    """The pages with their words' times, paged again from the word timings kept beside each chosen clip.
+
+    `takes` are as shot, as the pages are. A page that is not found again keeps no times, and the
+    overlay spreads its words by their letters instead.
+    """
+    timed: dict[tuple[str, float], list[tuple[float, float]] | None] = {}
+    for take in takes:
+        path = word_timings_path(Path(chosen[take.id].chosen).with_suffix(".wav"))
+        try:
+            pages = caption_pages(take, json.loads(path.read_text(encoding="utf-8")))
+        except (OSError, ValueError):
+            continue
+        timed.update({(page.text, round(page.start, 3)): page.words for page in pages})
+    return [page if page.words is not None else
+            page.model_copy(update={"words": timed.get((page.text, round(page.start, 3)))}) for page in captions]
 
 
 def ambience_track(source: Path, length: float, target: Path) -> Path:
@@ -308,6 +350,9 @@ def run_cut(ctx: RunContext, flow: Flow) -> None:
     spoken = read_narration(ctx)
     # the edit follows the clips: a take the model spoke past its plan plays longer, and cuts where its clip does
     plan = as_shot(planned, scene_takes(planned, flow), played, real)
+    drawn = uses_remotion(bible.overlays)
+    if drawn:
+        captions = with_word_times(captions, scene_takes(plan, flow), read_takes(ctx, f"scenes_{flow}"))
     if spoken:
         # and a take whose narrator outlasts it plays more of its clip: narration is never cut off
         extras = narration_extras(plan, scene_takes(plan, flow), spoken, _clip_left(ctx, plan, flow), spans)
@@ -325,16 +370,23 @@ def run_cut(ctx: RunContext, flow: Flow) -> None:
     pages = [c.model_copy(update={"start": c.start + OPENING_SECONDS, "end": c.end + OPENING_SECONDS})
              for c in captions]
     pages = without_overlap(pages + [page for n in spoken for page in narration_pages(n, starts[n.beat])])
-    title = opening_title(title_lines(ctx, plan), OPENING_SECONDS, bible.overlays)
-    chain = video_chain(shown, bible, work / "text", captions=pages, title=title, picture=timeline)
     filter_script = work / "video_filters.txt"
-    filter_script.write_text(",\n".join(chain), encoding="utf-8")
+    if drawn:
+        props = overlay_props(shown, bible.overlays, pages, title_lines(ctx, plan), OPENING_SECONDS)
+        overlay = remotion.render_overlay(props, work / "overlay_props.json", work / "overlay.mov",
+                                          Path(bible.overlays.font_bold).parent)
+        filter_script.write_text(overlay_chain(bible, timeline), encoding="utf-8")
+        video = ["-i", str(overlay), "-/filter_complex", str(filter_script), "-map", "[v]"]
+    else:
+        title = opening_title(title_lines(ctx, plan), OPENING_SECONDS, bible.overlays)
+        chain = video_chain(shown, bible, work / "text", captions=pages, title=title, picture=timeline)
+        filter_script.write_text(",\n".join(chain), encoding="utf-8")
+        video = ["-/filter:v", str(filter_script), "-map", "0:v"]
 
     final = stage_dir / "final.mp4"
     ffmpeg.run([
-        "ffmpeg", "-y", "-v", "error", "-i", str(picture), "-i", str(mix),
-        "-/filter:v", str(filter_script),
-        "-map", "0:v", "-map", "1:a", "-c:v", "libx264", "-preset", "medium", "-crf", "18",
+        "ffmpeg", "-y", "-v", "error", "-i", str(picture), "-i", str(mix), *video,
+        "-map", "1:a", "-c:v", "libx264", "-preset", "medium", "-crf", "18",
         "-profile:v", "high", "-pix_fmt", "yuv420p", "-r", str(plan.fps),
         "-c:a", "aac", "-b:a", "192k", "-t", f"{timeline.runtime_s:.3f}",
         "-movflags", "+faststart", str(final),
