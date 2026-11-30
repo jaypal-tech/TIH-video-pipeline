@@ -51,6 +51,15 @@ def bad_line() -> ShotPlan:
     return plan
 
 
+def wrong_ambience() -> ShotPlan:
+    plan = good()
+    for cue in plan.cues:
+        if cue.kind == "ambience":
+            cue.at += 3
+            cue.duration += 2
+    return plan
+
+
 def wrong_episode() -> ShotPlan:
     plan = good()
     plan.episode = 2
@@ -97,6 +106,13 @@ def test_director_repairs_once(ctx, tmp_path, monkeypatch):
     assert len(client.calls) == 2
     assert "line is not an exact part" in client.sent(1)
     assert "<shot_plan>" in client.sent(1)
+    assert load_plan(plan_path(ctx.paths)) == good()
+
+
+def test_director_derives_ambience_beds_instead_of_asking_the_model(ctx, tmp_path, monkeypatch):
+    approve(ctx.paths, "script")
+    client = run(ctx, tmp_path, monkeypatch, wrong_ambience())
+    assert len(client.calls) == 1
     assert load_plan(plan_path(ctx.paths)) == good()
 
 
