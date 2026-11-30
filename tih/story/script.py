@@ -24,6 +24,8 @@ class EpisodeStory(BaseModel):
     blocked_by: str
     turns: list[Turn]
     question: str
+    flip: str | None = None
+    cliff: str | None = None
 
 
 class PaceReport(BaseModel):
@@ -136,10 +138,6 @@ def check_script(
             found.append(
                 Violation("protected_dropped", f"{speaker}: '{text}' was dropped or its label changed ({count} missing).")
             )
-    if beats and beats[-1].line and beats[-1].line.evidence == Evidence.dramatized:
-        found.append(
-            Violation("dramatized_close", f"Final beat {beats[-1].id} ends on a dramatized line.")
-        )
     return found
 
 
@@ -180,6 +178,10 @@ def _render_story(script: Episode, story: EpisodeStory) -> list[str]:
     for number, turn in enumerate(story.turns, start=1):
         missing = "" if turn.beat in ids else " (beat not found)"
         out.append(f"  {number}. {_timecode(turn.at_s)} · {turn.kind} · {turn.what}{missing}")
+    if story.flip:
+        out.append(f"- **Flip:** {story.flip}")
+    if story.cliff:
+        out.append(f"- **Cliff:** {story.cliff}")
     out += [f"- **Ending question:** {story.question}", ""]
     return out
 

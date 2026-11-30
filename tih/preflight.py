@@ -37,11 +37,11 @@ def look_gaps(character: Character) -> list[str]:
 
 
 def bible_gaps(bible: Bible, episode: int) -> dict[str, list[str]]:
-    """Required traits missing from each look of a character in this episode; build and face hair are advice only."""
+    """Required traits missing from each look of a character in this episode who has no face reference; build and face hair are advice only."""
     gaps = {}
     for character_id, character in bible.characters.items():
-        if episode not in character.episodes:
-            continue
+        if episode not in character.episodes or character.face_reference:
+            continue  # a face reference fixes age, hair and headwear from the image, so words are only needed without one
         missing = [trait for trait in look_gaps(character) if trait in REQUIRED]
         if missing:
             gaps[character_id] = missing

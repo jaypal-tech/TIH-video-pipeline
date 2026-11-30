@@ -51,6 +51,15 @@ def bad_line() -> ShotPlan:
     return plan
 
 
+def wrong_ambience() -> ShotPlan:
+    plan = good()
+    for cue in plan.cues:
+        if cue.kind == "ambience":
+            cue.at += 3
+            cue.duration += 2
+    return plan
+
+
 def wrong_episode() -> ShotPlan:
     plan = good()
     plan.episode = 2
@@ -97,6 +106,13 @@ def test_director_repairs_once(ctx, tmp_path, monkeypatch):
     assert len(client.calls) == 2
     assert "line is not an exact part" in client.sent(1)
     assert "<shot_plan>" in client.sent(1)
+    assert load_plan(plan_path(ctx.paths)) == good()
+
+
+def test_director_derives_ambience_beds_instead_of_asking_the_model(ctx, tmp_path, monkeypatch):
+    approve(ctx.paths, "script")
+    client = run(ctx, tmp_path, monkeypatch, wrong_ambience())
+    assert len(client.calls) == 1
     assert load_plan(plan_path(ctx.paths)) == good()
 
 
@@ -162,8 +178,11 @@ def test_director_prompt_carries_scene_staging_rules():
     assert "1.5 to 8.0 seconds" not in text and "mostly 1.5 to 4 seconds" not in text
     assert ("Each clip is ONE continuous generation of 10 to 15 seconds holding 3 or 4 shots, never more than 4. "
             "An episode has 5 to 7 clips.") in text
-    assert ("Every shot runs 3 to 7 seconds. A shot with a line lasts at least the line's words / 2.5 plus "
-            "1.5 seconds.") in text
+    assert ("Every shot runs 2 to 7 seconds. A shot with a line lasts at least the line's words / 2.5 plus "
+            "0.5 seconds.") in text
+    assert "A shot without a line is at most 2 seconds, and a clip has at most one." in text
+    assert "Show a face in MCU. Use CU or ECU on a face at most twice in an episode." in text
+    assert "plus 1.5 seconds" not in text
     assert "a shot has at most ONE cast member whose face is seen" in text
     assert "WIDE, MEDIUM and POV shots show the crowd, the building or a room and have no cast member's face." in text
     assert "No TWO shots." in text
