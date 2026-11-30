@@ -69,7 +69,7 @@ def test_seedance_film_wording_is_in_the_bible():
     assert bible.characters["booth"].scene_look == (
         "a 26-year-old man, jet-black curly hair to the collar, long sideburns, a thick black "
         "handlebar moustache with upturned ends, dark eyes under heavy brows, pale handsome face, a black "
-        "flat-crowned wide-brimmed hat, a white high collar with a black silk cravat, a dark wool frock coat "
+        "bowler hat, a white high collar with a black silk cravat, a dark wool frock coat "
         "with a dark velvet collar, dark leather gloves")
     assert bible.characters["powell"].scene_look == (
         "a 20-year-old man, very tall and broad-shouldered, a clean-shaven ruddy boyish face with a square jaw, "

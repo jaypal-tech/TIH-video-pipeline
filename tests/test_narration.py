@@ -22,7 +22,7 @@ from tih.production import NoUsableTake, load_resolved, read_takes
 from tih.providers.dry import DryRunTransport
 from tih.scenes import (
     NARRATION_LEAD, OPENING_ID, OPENING_NARRATION_LEAD, OPENING_SECONDS, Caption, Narration, NarrationTooLong,
-    as_shot, narration_extras, narration_lines, narration_pages, narration_starts, scene_takes, without_overlap,
+    as_shot, check_narration_fit, narration_extras, narration_lines, narration_pages, narration_starts, scene_takes, without_overlap,
 )
 from tih.series import SeriesConfig
 from tih.shots import PlanError, ShotPlan, load_plan, resolve_plan
@@ -387,6 +387,25 @@ def test_narration_that_never_says_its_words_stops_the_stage(tmp_path, monkeypat
     _mishear(monkeypatch, ctx.gateway.transport, MIDDLE_LINE, 9)
     with pytest.raises(NoUsableTake, match="narration e1c3b3"):
         run_stage(ctx, "narration")
+
+
+def test_a_narration_line_that_cannot_fit_stops_the_stage_before_any_video(tmp_path, monkeypatch):
+    monkeypatch.setattr("tih.providers.dry.SECONDS_PER_WORD", 0.8)  # the plan expects a quicker voice than this one speaks
+    ctx = _staged(tmp_path, monkeypatch)
+    with pytest.raises(NarrationTooLong, match=r"narration line e1c\db\d .* runs \d+\.\d+ s past"):
+        run_stage(ctx, "narration")
+    assert not (ctx.paths.scope_dir / "narration" / "DONE.json").exists()
+
+
+def test_the_early_check_gives_each_take_the_room_its_request_leaves(tmp_path):
+    plan = _resolved(tmp_path)
+    takes = scene_takes(plan, "seedance")
+    line = _line(plan, "e1c3b3", 3.1)  # 0.4 s past its 3.0 s shot, the last of take 3.1
+    check_narration_fit(plan, takes, [_line(plan, "e1c3b3", 2.3)], (4, 15))
+    with pytest.raises(NarrationTooLong, match=r"e1c3b3 .* runs 0.40 s past its shots; take 3.1 has 0.00 s of clip left"):
+        check_narration_fit(plan, takes, [line], (4, 15))
+    shorter = [t.model_copy(update={"duration": 2.4}) if t.id == "3.1" else t for t in takes]
+    check_narration_fit(plan, shorter, [line], (4, 15))  # a 2.4 s take is requested at 4 s, which leaves room
 
 
 def test_the_scenes_stage_does_not_expect_narration_in_a_takes_sound(tmp_path, monkeypatch):
