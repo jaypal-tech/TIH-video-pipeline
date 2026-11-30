@@ -178,8 +178,11 @@ def test_director_prompt_carries_scene_staging_rules():
     assert "1.5 to 8.0 seconds" not in text and "mostly 1.5 to 4 seconds" not in text
     assert ("Each clip is ONE continuous generation of 10 to 15 seconds holding 3 or 4 shots, never more than 4. "
             "An episode has 5 to 7 clips.") in text
-    assert ("Every shot runs 3 to 7 seconds. A shot with a line lasts at least the line's words / 2.5 plus "
-            "1.5 seconds.") in text
+    assert ("Every shot runs 2 to 7 seconds. A shot with a line lasts at least the line's words / 2.5 plus "
+            "0.5 seconds.") in text
+    assert "A shot without a line is at most 2 seconds, and a clip has at most one." in text
+    assert "Show a face in MCU. Use CU or ECU on a face at most twice in an episode." in text
+    assert "plus 1.5 seconds" not in text
     assert "a shot has at most ONE cast member whose face is seen" in text
     assert "WIDE, MEDIUM and POV shots show the crowd, the building or a room and have no cast member's face." in text
     assert "No TWO shots." in text
