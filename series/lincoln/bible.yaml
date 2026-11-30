@@ -50,12 +50,12 @@ characters:
     name_card: "JOHN WILKES BOOTH · America's matinee idol · 26"
     episodes: [1, 2, 3, 4, 5]
     screen_name: "THE ACTOR"
-    scene_look: "a 26-year-old man, jet-black curly hair to the collar, long sideburns, a thick black handlebar moustache with upturned ends, dark eyes under heavy brows, pale handsome face, a black flat-crowned wide-brimmed hat, a white high collar with a black silk cravat, a dark wool frock coat with a dark velvet collar, dark leather gloves"
+    scene_look: "a 26-year-old man, jet-black curly hair to the collar, long sideburns, a thick black handlebar moustache with upturned ends, dark eyes under heavy brows, pale handsome face, a black bowler hat, a white high collar with a black silk cravat, a dark wool frock coat with a dark velvet collar, dark leather gloves"
     scene_voice: "a smooth, controlled, educated American baritone, almost a whisper"
     look: >-
       26-year-old man, 5'8" athletic build, pale skin, dark intense eyes,
       jet-black curly hair, neat black mustache, black broadcloth frock coat,
-      white high collar, black silk cravat, black slouch hat, black kid gloves,
+      white high collar, black silk cravat, black bowler hat, black kid gloves,
       magnetic and controlled, not glamorous
     must: [black mustache, black kid gloves]
     voice: >-
