@@ -3,8 +3,12 @@ from pathlib import Path
 import pytest
 import yaml
 
-from tih.bible import FaceFrame, Faces, file_sha256, load_bible
-from tih.introductions import plan_introductions
+from tih.bible import FaceFrame, Faces, NotLocked, file_sha256, load_bible
+from tih.briefs import SceneReference, scene_references
+from tih.introductions import (
+    FrozenRef, IntroducedTake, Introductions, frozen_references, introductions_path, load_introductions, plan_introductions,
+    save_introductions,
+)
 from tih.paths import RunPaths
 from tih.scenes import scene_takes
 from tih.shots import load_plan, resolve_plan
@@ -76,3 +80,58 @@ def test_a_character_who_never_shows_a_face_is_not_introduced(takes, bible, tmp_
 def test_nothing_to_introduce_gives_an_empty_plan(takes, bible, tmp_path):
     assert plan_introductions([], bible, Faces()) == {}
     assert plan_introductions(takes, bible, faces_for(tmp_path, "booth", "powell", "grant")) == {}
+
+
+def frozen_for(tmp_path, take_id, *character_ids):
+    faces = faces_for(tmp_path, *character_ids)
+    refs = [FrozenRef(character=cid, image=faces.characters[cid].image, sha256=faces.characters[cid].sha256) for cid in character_ids]
+    return Introductions(characters={"powell": take_id}, takes={take_id: IntroducedTake(refs=refs, clip="clip.mp4")})
+
+
+def test_frozen_references_are_returned_for_the_source_take(takes, tmp_path):
+    source = next(t for t in takes if t.id == "1.1")
+    frozen = frozen_references(frozen_for(tmp_path, "1.1", "booth"))
+    later = faces_for(tmp_path, "booth", "powell")  # powell is locked after the take was taken
+    assert [ref.key for ref in scene_references(source, later, frozen)] == ["booth"]
+    assert scene_references(source, later, frozen) == [SceneReference("booth", str(tmp_path / "booth.png"))]
+
+
+def test_a_source_take_frozen_with_no_references_stays_words_only(takes, tmp_path):
+    source = next(t for t in takes if t.id == "1.1")
+    frozen = frozen_references(frozen_for(tmp_path, "1.1"))
+    assert scene_references(source, faces_for(tmp_path, "booth", "powell"), frozen) == []
+
+
+def test_other_takes_use_the_locked_faces_as_before(takes, tmp_path):
+    other = next(t for t in takes if t.id == "3.1")
+    faces = faces_for(tmp_path, "booth", "powell")
+    frozen = frozen_references(frozen_for(tmp_path, "1.1"))
+    assert scene_references(other, faces, frozen) == scene_references(other, faces)
+    assert [ref.key for ref in scene_references(other, faces, frozen)] == ["booth", "powell"]
+
+
+def test_without_frozen_the_behaviour_is_unchanged(takes, tmp_path):
+    faces = faces_for(tmp_path, "booth")
+    for take in takes:
+        assert scene_references(take, faces, None) == scene_references(take, faces, {}) == scene_references(take, faces)
+
+
+def test_a_frozen_picture_that_changed_stops_the_run(tmp_path):
+    data = frozen_for(tmp_path, "1.1", "booth")
+    (tmp_path / "booth.png").write_bytes(b"another frame")
+    with pytest.raises(NotLocked, match="booth"):
+        frozen_references(data)
+
+
+def test_introductions_round_trip_through_yaml(tmp_path):
+    ctx = RunContext(paths=RunPaths("lincoln", 1, root=tmp_path))
+    data = frozen_for(tmp_path, "1.1", "booth")
+    path = save_introductions(ctx, data)
+    assert path == introductions_path(ctx) and path.exists()
+    assert load_introductions(ctx) == data
+
+
+def test_loading_a_missing_file_gives_none_and_creates_nothing(tmp_path):
+    ctx = RunContext(paths=RunPaths("lincoln", 1, root=tmp_path))
+    assert load_introductions(ctx) is None
+    assert list(tmp_path.iterdir()) == []

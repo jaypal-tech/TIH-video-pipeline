@@ -367,8 +367,12 @@ class SceneReference:
     image: str
 
 
-def scene_references(take: "SceneTake", faces: Faces) -> list[SceneReference]:
-    """The take's locked face frames, in the order its characters first appear."""
+def scene_references(
+    take: "SceneTake", faces: Faces, frozen: dict[str, list[SceneReference]] | None = None
+) -> list[SceneReference]:
+    """The take's locked face frames, in the order its characters first appear; a frozen take keeps the ones it was requested with."""
+    if frozen and take.id in frozen:
+        return frozen[take.id]
     cast = dict.fromkeys(cid for shot in take.shots for cid in shot.cast)
     return [SceneReference(cid, str(image)) for cid in cast if (image := face_file(faces, cid))][:MAX_REFERENCES]
 
