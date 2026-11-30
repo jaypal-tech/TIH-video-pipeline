@@ -7,8 +7,8 @@ ROOT = Path(__file__).parents[1]
 HARRY = "young man about 20, clean-shaven, quick face, shirtsleeves, waistcoat, sleeve garters"
 
 
-def character(look: str, episodes=(1,), scene_look: str | None = None) -> Character:
-    return Character(name="X", name_card="X", episodes=list(episodes), look=look, scene_look=scene_look)
+def character(look: str, episodes=(1,), scene_look: str | None = None, face_reference: bool = True) -> Character:
+    return Character(name="X", name_card="X", episodes=list(episodes), look=look, scene_look=scene_look, face_reference=face_reference)
 
 
 def test_a_look_without_hair_is_flagged():
@@ -34,12 +34,19 @@ def test_the_scene_look_is_judged_when_there_is_one():
 def test_bible_gaps_lists_only_characters_in_the_episode_and_only_required_traits(monkeypatch):
     monkeypatch.chdir(ROOT)
     people = {
-        "a": character(HARRY, (2,)),
-        "b": character(HARRY, (3,)),
-        "c": character("a man of 40, tall, short grey hair, bareheaded", (2,)),
+        "a": character(HARRY, (2,), face_reference=False),
+        "b": character(HARRY, (3,), face_reference=False),
+        "c": character("a man of 40, tall, short grey hair, bareheaded", (2,), face_reference=False),
     }
     bible = load_bible("lincoln").model_copy(update={"characters": people})
     assert bible_gaps(bible, 2) == {"a": ["hair", "headwear"]}
+
+
+def test_a_face_reference_character_is_not_required_to_describe_age_hair_and_headwear(monkeypatch):
+    monkeypatch.chdir(ROOT)
+    people = {"a": character("a stout woman in a black dress", (3,)), "b": character("a stout woman in a black dress", (3,), face_reference=False)}
+    bible = load_bible("lincoln").model_copy(update={"characters": people})
+    assert bible_gaps(bible, 3) == {"b": ["age", "hair", "headwear"]}
 
 
 def test_chair_does_not_state_hair_and_cape_does_not_state_a_cap():
