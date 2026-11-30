@@ -289,3 +289,10 @@ def test_critic_findings_with_invented_quotes_are_dropped_before_revising(locked
 def test_script_critic_is_bound_by_the_held_back_list_and_the_ledger():
     prompt = (ROOT / "prompts/script_critic.md").read_text("utf-8").lower()
     assert "held-back" in prompt and "ledger" in prompt
+
+
+def test_script_critic_prompt_checks_micro_drama_craft():
+    prompt = (ROOT / "prompts/script_critic.md").read_text("utf-8").lower()
+    for phrase in ("frozen frame", "one flip", "cliff", "on the nose", "reaction", "recap"):
+        assert phrase in prompt, phrase
+    assert "never propose a fact" not in prompt

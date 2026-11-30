@@ -112,3 +112,11 @@ def test_too_short_quote_is_dropped(written, quote):
     _, script = written
     kept, dropped, _ = review_report(TruthReport(findings=[finding(quote)], notes=[]), script, [])
     assert kept == [] and dropped == 1
+
+
+def test_historian_prompt_allows_reconstructed_dialogue():
+    prompt = (ROOT / "prompts/historian.md").read_text("utf-8").lower()
+    assert "reconstructed dialogue" in prompt
+    unsupported = next(line for line in prompt.splitlines() if "**unsupported**" in line)
+    assert "narration" in unsupported and "picture" in unsupported
+    assert "a dramatized line, a narration line or a picture adds a fact" not in prompt
