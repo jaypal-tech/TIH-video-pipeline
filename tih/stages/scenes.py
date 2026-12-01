@@ -35,7 +35,7 @@ from typing import Any
 import yaml
 
 from tih.assets import ShotRef
-from tih.bible import Faces, file_sha256, load_bible, load_faces
+from tih.bible import Faces, file_sha256, load_bible, load_faces, place_image
 from tih.briefs import SceneReference, check_references, opening_brief, scene_brief, scene_references
 from tih.gates import require_approved
 from tih.introductions import (
@@ -161,7 +161,12 @@ def _prepare(ctx: RunContext, flow: Flow, introduce: bool = False) -> Prepared:
                                    takes=introduced.takes if introduced else {})
         scenes = [scene for scene in scenes if scene.id in introduced.characters.values()]
     frozen = frozen_references(introduced) if introduced else None
-    listed = [scene_references(scene, faces, frozen) for scene in scenes]
+    pictures = bible.style.seedance_face_frames
+    listed = [
+        scene_references(scene, faces, frozen, place_image(ctx.paths.series, bible.places[scene.place])
+                         if pictures and scene.id != OPENING_ID else None)
+        for scene in scenes
+    ]
     configs = [steps["scene_seedance_ref"] if refs else config for refs in listed]
     briefs = [
         opening_brief(bible.places[scene.place], bible, False, opening=plan.opening)
