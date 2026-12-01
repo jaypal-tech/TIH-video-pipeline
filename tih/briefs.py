@@ -363,24 +363,35 @@ MAX_REFERENCES = 9  # Seedance 2.0 reference-to-video takes at most nine images
 
 @dataclass(frozen=True)
 class SceneReference:
-    key: str  # a character id
+    key: str  # a character id, or a place id when `place` is set
     image: str
+    place: bool = False
 
 
 def scene_references(
-    take: "SceneTake", faces: Faces, frozen: dict[str, list[SceneReference]] | None = None
+    take: "SceneTake", faces: Faces, frozen: dict[str, list[SceneReference]] | None = None, place_image: Path | None = None
 ) -> list[SceneReference]:
-    """The take's locked face frames, in the order its characters first appear; a frozen take keeps the ones it was requested with."""
+    """The take's locked face frames, in the order its characters first appear, then its place's picture if there is room;
+    a frozen take keeps the ones it was requested with."""
     if frozen and take.id in frozen:
         return frozen[take.id]
     cast = dict.fromkeys(cid for shot in take.shots for cid in shot.cast)
-    return [SceneReference(cid, str(image)) for cid in cast if (image := face_file(faces, cid))][:MAX_REFERENCES]
+    listed = [SceneReference(cid, str(image)) for cid in cast if (image := face_file(faces, cid))][:MAX_REFERENCES]
+    if place_image and len(listed) < MAX_REFERENCES:
+        listed.append(SceneReference(take.place, str(place_image), place=True))
+    return listed
 
 
 def _references_paragraph(listed: Sequence[SceneReference], bible: Bible) -> str:
     """Says whose face each numbered picture is, by screen name and cue, and what to take from it."""
     sentences = []
     for number, ref in enumerate(listed, start=1):
+        if ref.place:
+            sentences.append(
+                f"@Image{number} is the setting, {bible.places[ref.key].name}: keep this place and anything in it "
+                "(vehicle, building, ground) looking exactly like this picture; do not copy any people from it."
+            )
+            continue
         character = bible.characters[ref.key]
         cue = f", {character.reference_cue}" if character.reference_cue else ""
         sentences.append(
@@ -406,7 +417,7 @@ def check_references(take: "SceneTake", listed: Sequence[SceneReference], bible:
     for ref in listed:
         if Path(ref.image).stem != ref.key:
             raise ReferenceMixup(f"Take {take.id}: {ref.image} is not {ref.key}'s picture")
-    numbers = [int(n) for n in re.findall(r"@Image(\d+) is the face of", prompt)]
+    numbers = [int(n) for n in re.findall(r"@Image(\d+) is the (?:face of|setting)", prompt)]
     if numbers != list(range(1, len(listed) + 1)):
         raise ReferenceMixup(f"Take {take.id}: the prompt's picture numbers {numbers} do not match its {len(listed)} pictures")
 

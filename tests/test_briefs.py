@@ -566,6 +566,79 @@ def test_a_missing_picture_sentence_is_refused(duo, bible, tmp_path):
         checked(duo, bible, tmp_path, dropped)
 
 
+def place_picture(tmp_path, take):
+    image = tmp_path / f"{take.place}.png"
+    image.write_bytes(take.place.encode())
+    return image
+
+
+def test_a_place_picture_follows_the_faces_and_is_numbered_last(duo, tmp_path):
+    faces = faces_for(tmp_path, "booth", "powell")
+    image = place_picture(tmp_path, duo)
+    listed = scene_references(duo, faces, place_image=image)
+    assert [ref.key for ref in listed] == [*[r.key for r in scene_references(duo, faces)], duo.place]
+    assert listed[-1] == briefs.SceneReference(duo.place, str(image), place=True)
+
+
+def test_a_place_picture_says_setting_and_not_face(duo, bible, tmp_path):
+    listed = scene_references(duo, faces_for(tmp_path, "booth", "powell"), place_image=place_picture(tmp_path, duo))
+    prompt = scene_brief(duo, bible, plate=False, references=listed)["prompt_seedance"]
+    assert (f"@Image3 is the setting, {bible.places[duo.place].name}: keep this place and anything in it "
+            "(vehicle, building, ground) looking exactly like this picture; do not copy any people from it.") in prompt
+    assert "@Image3 is the face" not in prompt
+    assert re.findall(r"@Image(\d) is the face of", prompt) == ["1", "2"]
+
+
+def test_a_place_picture_alone_makes_a_references_paragraph(duo, bible, tmp_path):
+    listed = scene_references(duo, Faces(), place_image=place_picture(tmp_path, duo))
+    prompt = scene_brief(duo, bible, plate=False, references=listed)["prompt_seedance"]
+    assert "@Image1 is the setting, " in prompt
+
+
+def test_without_a_place_picture_the_references_are_unchanged(duo, tmp_path):
+    faces = faces_for(tmp_path, "booth", "powell")
+    assert scene_references(duo, faces, place_image=None) == scene_references(duo, faces)
+    assert not any(ref.place for ref in scene_references(duo, faces))
+
+
+def test_a_full_set_of_faces_drops_the_place_picture(duo, tmp_path, monkeypatch):
+    monkeypatch.setattr(briefs, "MAX_REFERENCES", 2)
+    listed = scene_references(duo, faces_for(tmp_path, "booth", "powell"), place_image=place_picture(tmp_path, duo))
+    assert [ref.key for ref in listed] == [r.key for r in scene_references(duo, faces_for(tmp_path, "booth", "powell"))]
+    assert len(listed) == 2 and not any(ref.place for ref in listed)
+
+
+def test_a_frozen_take_gets_no_place_picture(duo, tmp_path):
+    frozen = {duo.id: [briefs.SceneReference("booth", str(tmp_path / "booth.png"))]}
+    listed = scene_references(duo, faces_for(tmp_path, "booth"), frozen, place_image=place_picture(tmp_path, duo))
+    assert listed == frozen[duo.id]
+
+
+def test_a_take_with_a_place_picture_passes_the_check(duo, bible, tmp_path):
+    def with_place(listed, prompt):
+        listed = scene_references(duo, faces_for(tmp_path, "booth", "powell"), place_image=place_picture(tmp_path, duo))
+        return listed, scene_brief(duo, bible, plate=False, references=listed)["prompt_seedance"]
+    checked(duo, bible, tmp_path, with_place)
+
+
+def test_a_place_picture_that_is_not_the_places_is_refused(duo, bible, tmp_path):
+    def swapped(listed, prompt):
+        listed = scene_references(duo, faces_for(tmp_path, "booth", "powell"), place_image=place_picture(tmp_path, duo))
+        listed[-1] = briefs.SceneReference(duo.place, str(tmp_path / "other.png"), place=True)
+        return listed, scene_brief(duo, bible, plate=False, references=listed)["prompt_seedance"]
+    with pytest.raises(briefs.ReferenceMixup, match="not .* picture"):
+        checked(duo, bible, tmp_path, swapped)
+
+
+def test_a_place_picture_that_is_a_face_file_is_refused(duo, bible, tmp_path):
+    def same(listed, prompt):
+        listed = scene_references(duo, faces_for(tmp_path, "booth", "powell"), place_image=place_picture(tmp_path, duo))
+        listed[-1] = briefs.SceneReference(duo.place, listed[0].image, place=True)
+        return listed, scene_brief(duo, bible, plate=False, references=listed)["prompt_seedance"]
+    with pytest.raises(briefs.ReferenceMixup, match="same file"):
+        checked(duo, bible, tmp_path, same)
+
+
 def _with_stance(take, who, poses):
     shots = [
         shot.model_copy(update={"stance": [Stance(who=who, pose=pose, headwear="off")]})
