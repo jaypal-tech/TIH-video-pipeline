@@ -394,7 +394,7 @@ def test_seedance_flow_uploads_no_image_and_calls_only_text_to_video(staged_ctx,
     monkeypatch.setattr(transport, "submit", recording_submit)
     monkeypatch.setattr(transport, "upload", recording_upload)
     run_scenes(staged_ctx, "seedance")
-    assert {e for e in asked if "video" in e} == {"bytedance/seedance-2.0/text-to-video"}
+    assert {e for e in asked if "video" in e} == {"higgsfield/bytedance/seedance-2.0/text-to-video"}
     assert uploaded and all(Path(path).suffix == ".wav" for path in uploaded)
 
 
@@ -1010,7 +1010,7 @@ def test_takes_with_locked_faces_use_reference_to_video(faced, monkeypatch):
     asked = _record_calls(faced, monkeypatch)
     run_scenes(faced, "seedance")
     video = [(e, a) for e, a in asked if "video" in e]
-    assert {e for e, _ in video} == {"bytedance/seedance-2.0/text-to-video", "bytedance/seedance-2.0/reference-to-video"}
+    assert {e for e, _ in video} == {"higgsfield/bytedance/seedance-2.0/text-to-video", "higgsfield/bytedance/seedance-2.0/reference-to-video"}
     for endpoint, arguments in video:
         if "reference" in endpoint:
             assert arguments["image_urls"] and "@Image1" in arguments["prompt"]
@@ -1038,7 +1038,7 @@ def test_switch_off_means_text_to_video_even_with_faces(faced, monkeypatch):
     monkeypatch.setattr(scenes_stage, "load_bible", lambda series: bible)
     asked = _record_calls(faced, monkeypatch)
     run_scenes(faced, "seedance")
-    assert {e for e, _ in asked if "video" in e} == {"bytedance/seedance-2.0/text-to-video"}
+    assert {e for e, _ in asked if "video" in e} == {"higgsfield/bytedance/seedance-2.0/text-to-video"}
 
 
 def test_second_attempt_reuses_the_uploads_and_the_references(faced, monkeypatch):
@@ -1137,7 +1137,7 @@ def test_switch_off_means_no_place_picture_either(faced, tmp_path, monkeypatch):
     monkeypatch.setattr(scenes_stage, "load_bible", lambda series: bible)
     asked = _record_calls(faced, monkeypatch)
     run_scenes(faced, "seedance")
-    assert {e for e, _ in asked if "video" in e} == {"bytedance/seedance-2.0/text-to-video"}
+    assert {e for e, _ in asked if "video" in e} == {"higgsfield/bytedance/seedance-2.0/text-to-video"}
 
 
 # --- first appearances: a new character's own take is taken once, then reused ---
@@ -1179,7 +1179,7 @@ def test_introductions_generate_only_the_source_takes(newcomers, monkeypatch):
     rows = _take_rows(newcomers)
     assert {r.shot for r in rows} == {"seedance-take1.1"}
     assert [r.step for r in rows].count("scene") == 1
-    assert [e for e, _ in _video_requests(asked)] == ["bytedance/seedance-2.0/text-to-video"]
+    assert [e for e, _ in _video_requests(asked)] == ["higgsfield/bytedance/seedance-2.0/text-to-video"]
 
 
 def test_introductions_file_records_frozen_refs_clip_and_characters(newcomers, held, tmp_path):

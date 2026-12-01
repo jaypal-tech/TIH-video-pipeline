@@ -86,8 +86,8 @@ steps:
           prompt_expansion_mode: disabled # otherwise it rewrites the prompt
 
   scene_seedance: # the first Seedance film's route: words only, no references of any kind
-    endpoint: bytedance/seedance-2.0/text-to-video
-    estimate_usd: 4.60 # the 15 s maximum at $0.3034/s, rounded up
+    endpoint: higgsfield/bytedance/seedance-2.0/text-to-video
+    estimate_usd: 2.70 # the 15 s maximum at Higgsfield's $0.1735/s for 720p, rounded up
     takes: 2 # a second take only if the first fails the word check
     parallel: 4 # takes are independent, so four render at once (each waits 4-5 min at fal)
     duration_range: [4, 15]
@@ -99,8 +99,8 @@ steps:
       generate_audio: true
 
   scene_seedance_ref: # the same route for a take with locked face frames; reference input may bill on top, so the estimate leaves room
-    endpoint: bytedance/seedance-2.0/reference-to-video
-    estimate_usd: 5.50
+    endpoint: higgsfield/bytedance/seedance-2.0/reference-to-video
+    estimate_usd: 2.90
     takes: 2
     parallel: 4
     duration_range: [4, 15]

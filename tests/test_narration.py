@@ -21,6 +21,8 @@ from tih.paths import RunPaths
 from tih.production import NoUsableTake, load_resolved, read_takes
 from tih.providers.dry import DryRunTransport
 from tih.scenes import (
+    NARRATION_GAP,
+    clear_of_speech,
     NARRATION_LEAD, OPENING_ID, OPENING_NARRATION_LEAD, OPENING_SECONDS, Caption, Narration, NarrationTooLong,
     as_shot, check_narration_fit, narration_extras, narration_lines, narration_pages, narration_starts, scene_takes, without_overlap,
 )
@@ -611,3 +613,27 @@ def test_a_narrated_rehearsal_has_the_narrator_in_the_master_and_no_overlapping_
     for beat, row in placed.items():
         mine = [p for p in pages if row["start"] <= p.start < row["end"]]
         assert " ".join(p.text for p in mine) == lines[beat].text
+
+
+def test_a_narrator_over_speech_waits_until_the_speech_ends():
+    moved = clear_of_speech({"a": 11.8}, {"a": 3.6}, [(13.7, 15.1)])
+    assert moved == {"a": pytest.approx(15.1 + NARRATION_GAP)}
+
+
+def test_a_narrator_that_is_clear_of_speech_stays_put():
+    assert clear_of_speech({"a": 5.0}, {"a": 3.0}, [(9.0, 10.0), (1.0, 2.0)]) == {"a": 5.0}
+
+
+def test_a_narrator_is_not_moved_further_than_the_limit():
+    assert clear_of_speech({"a": 5.0}, {"a": 3.0}, [(6.0, 12.0)]) == {"a": 5.0}
+
+
+def test_a_narrator_is_not_moved_onto_the_next_line():
+    assert clear_of_speech({"a": 5.0}, {"a": 3.0}, [(6.0, 7.0), (8.0, 9.0)]) == {"a": 5.0}
+
+
+def test_two_narrators_do_not_end_up_on_top_of_each_other():
+    moved = clear_of_speech({"a": 5.0, "b": 8.0}, {"a": 3.0, "b": 3.0}, [(6.0, 7.0)])
+    first, second = moved["a"], moved["b"]
+    assert first >= 7.0 + NARRATION_GAP - 1e-9
+    assert second >= first + 3.0 or second + 3.0 <= first

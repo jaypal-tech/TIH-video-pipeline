@@ -36,7 +36,7 @@ from tih.media.overlays import filters as overlay_filters
 from tih.production import load_resolved, read_takes
 from tih.scenes import (
     MAX_TAKE_SECONDS, OPENING_ID, OPENING_SECONDS, Caption, Flow, SceneTake, as_shot, moved_captions, narration_extras,
-    caption_pages, narration_pages, narration_starts, opening_take, retimed, scene_takes, shifted, without_overlap,
+    caption_pages, clear_of_speech, narration_pages, narration_starts, opening_take, retimed, scene_takes, shifted, without_overlap,
 )
 from tih.series import load_series
 from tih.shots import ResolvedPlan
@@ -363,14 +363,15 @@ def run_cut(ctx: RunContext, flow: Flow) -> None:
         plan = as_shot(planned, scene_takes(planned, flow), played, real)
     extra = plan.runtime_s - planned.runtime_s
     timeline = shifted(plan, OPENING_SECONDS)
+    pages = [c.model_copy(update={"start": c.start + OPENING_SECONDS, "end": c.end + OPENING_SECONDS})
+             for c in captions]
     starts = {beat: at + OPENING_SECONDS for beat, at in narration_starts(plan, spoken).items()}
+    starts = clear_of_speech(starts, {n.beat: n.duration for n in spoken}, [(page.start, page.end) for page in pages])
     narration = [(Path(n.audio), starts[n.beat], starts[n.beat] + n.duration) for n in spoken]
     picture, edl = _picture(ctx, plan, flow, work)
     mix, loudness = _sound(ctx, plan, flow, work, narration)
 
     shown = without_title_super(shifted(text_plan(plan, flow, spans, real), OPENING_SECONDS))
-    pages = [c.model_copy(update={"start": c.start + OPENING_SECONDS, "end": c.end + OPENING_SECONDS})
-             for c in captions]
     pages = without_overlap(pages + [page for n in spoken for page in narration_pages(n, starts[n.beat])])
     filter_script = work / "video_filters.txt"
     if drawn:
