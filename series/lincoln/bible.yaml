@@ -143,7 +143,7 @@ characters:
     name_card: "LOUIS WEICHMANN · her boarder · 22"
     episodes: [3]
     look: >-
-      22-year-old man, round-faced, heavy-set, clerk's dark suit, a bowler,
+      22-year-old man, round-faced, heavy-set, clerk's dark suit, a black silk top hat,
       gloves, eager to please
     voice: quick, slightly nasal city clerk, raised in Philadelphia
   lloyd:
@@ -152,7 +152,7 @@ characters:
     name_card: "JOHN LLOYD · tavern keeper, Surrattsville"
     episodes: [3]
     look: >-
-      man in his 40s, thick-set, ruddy face, rumpled country coat, collar
+      man in his 40s, thick-set, ruddy face, rumpled olive-brown country coat, collar
       undone, unsteady with drink
     voice: rough southern-Maryland country voice, a little slurred
   clerk:
@@ -259,11 +259,13 @@ places:
       curtains, soft grey light, a hall doorway at frame right
   L7:
     name: A country road, Prince George's County, Maryland
+    reference_image: assets/references/places/L7.png
     look: >-
       afternoon in early spring, bare fields, rutted mud, a split-rail fence,
       a hired one-horse buggy
   L8:
     name: The Surratt tavern yard, Surrattsville
+    reference_image: assets/references/places/L8.png
     look: >-
       about 5 pm, low sun, a two-storey clapboard tavern, a woodpile, a second
       buggy pulling in
