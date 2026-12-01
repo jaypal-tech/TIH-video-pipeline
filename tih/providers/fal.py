@@ -69,6 +69,8 @@ def _translate(error: fal_client.FalClientHTTPError, at_submit: bool) -> Excepti
 
 
 def provider_name(endpoint: str) -> str:
+    if endpoint.startswith(HIGGSFIELD_PREFIX):
+        return "higgsfield"
     return "elevenlabs" if endpoint.startswith(ELEVENLABS_PREFIX) else "fal"
 
 

@@ -1,9 +1,28 @@
 import json
+from pathlib import Path
 
 import httpx
 import pytest
+import yaml
 
-from tih.providers.fal import ProviderError, ProviderRefused, _output_urls
+from tih.assets import ShotRef
+from tih.budget import BudgetGuard
+from tih.ledger import Ledger
+from tih.paths import RunPaths
+from tih.production import gateway_for
+from tih.providers.dry import DryRunTransport
+from tih.providers.elevenlabs import ElevenLabsTransport, RoutedTransport
+from tih.providers.higgsfield import HiggsfieldTransport
+from tih.providers.fal import (
+    GatewayContext,
+    ProviderError,
+    ProviderRefused,
+    _output_urls,
+    generate,
+    provider_name,
+)
+from tih.providers.pricing import read_cost
+from tih.stages.registry import RunContext
 from tih.providers.higgsfield import HiggsfieldTransport
 
 KEY = "key-id-1:s3cr3t-value"
@@ -197,3 +216,118 @@ def test_download_saves_the_video(tmp_path):
     transport, _ = build(FakeHiggsfield())
     transport.download(VIDEO, tmp_path / "v.mp4")
     assert (tmp_path / "v.mp4").read_bytes() == b"video-bytes"
+
+LINCOLN_MODELS = Path(__file__).parents[1] / "series" / "lincoln" / "models.yaml"
+SHOT = ShotRef(episode=1, clip=2, shot=3)
+FAL_VIDEO = "https://v3.fal.media/files/out/fal.mp4"
+
+
+class FakeFal:
+    def __init__(self):
+        self.calls = []
+
+    def submit(self, endpoint, arguments):
+        self.calls.append("submit")
+        return "fal-req"
+
+    def wait(self, endpoint, request_id):
+        self.calls.append("wait")
+        return {"video": {"url": FAL_VIDEO}}
+
+    def download(self, url, destination):
+        self.calls.append("download")
+        destination.write_bytes(b"fal-bytes")
+
+    def upload(self, path):
+        self.calls.append("upload")
+        return FAL_IMAGE
+
+
+def gateway(tmp_path, fake, fal):
+    transport, _ = build(fake)
+    ledger = Ledger(tmp_path / "lincoln" / "calls.jsonl")
+    routed = RoutedTransport(fal, ElevenLabsTransport(client=httpx.Client()), transport)
+    return GatewayContext(
+        paths=RunPaths("lincoln", 1, root=tmp_path), ledger=ledger, budget=BudgetGuard(ledger),
+        transport=routed, models_file=LINCOLN_MODELS,
+    )
+
+
+def run(ctx, endpoint=REFERENCE, **kwargs):
+    arguments = {k: v for k, v in ARGUMENTS.items() if k in {"prompt", "duration", "resolution", "aspect_ratio", "generate_audio", "image_urls"}}
+    return generate(ctx, "scene", endpoint, arguments, SHOT, estimate_usd=5.0, **kwargs)
+
+
+def test_higgsfield_endpoint_never_touches_fal(tmp_path):
+    fake, fal = FakeHiggsfield(), FakeFal()
+    result = run(gateway(tmp_path, fake, fal))
+    assert result.status == "ok"
+    assert fal.calls == []
+    assert result.output_paths[0].read_bytes() == b"video-bytes"
+
+
+def test_fal_endpoint_never_touches_higgsfield(tmp_path):
+    fake, fal = FakeHiggsfield(), FakeFal()
+    result = run(gateway(tmp_path, fake, fal), endpoint="bytedance/seedance-2.0/reference-to-video")
+    assert result.status == "ok"
+    assert fake.requests == []
+    assert fal.calls == ["submit", "wait", "download"]
+
+
+def test_cost_and_provider_in_the_ledger_and_second_call_reuses(tmp_path):
+    fake, fal = FakeHiggsfield(), FakeFal()
+    ctx = gateway(tmp_path, fake, fal)
+    run(ctx)
+    run(ctx)
+    record = ctx.ledger.current()[0]
+    assert (record.provider, record.model, record.status, record.cost_source) == ("higgsfield", REFERENCE, "ok", "unit_price")
+    assert record.cost_usd == pytest.approx(14 * 0.1735)
+    assert len(fake.posts("/bytedance/seedance-2.0/reference-to-video")) == 1
+    assert len(ctx.ledger.current()) == 1
+    assert KEY not in json.dumps(record.model_dump(mode="json"))
+
+
+def test_nsfw_is_blocked_once_and_replayed_without_a_new_request(tmp_path):
+    fake = FakeHiggsfield(statuses=["nsfw"])
+    ctx = gateway(tmp_path, fake, FakeFal())
+    assert run(ctx).status == "blocked"
+    assert run(ctx).status == "blocked"
+    assert len(fake.posts("/bytedance/seedance-2.0/reference-to-video")) == 1
+    record = ctx.ledger.current()[0]
+    assert record.status == "blocked" and "moderation" in record.reject_reason.lower()
+
+
+def test_failed_is_an_error_row(tmp_path):
+    ctx = gateway(tmp_path, FakeHiggsfield(statuses=["failed"]), FakeFal())
+    assert run(ctx).status == "error"
+    assert KEY not in json.dumps(ctx.ledger.current()[0].model_dump(mode="json"))
+
+
+def test_provider_name():
+    assert provider_name(REFERENCE) == "higgsfield"
+    assert provider_name("bytedance/seedance-2.0/reference-to-video") == "fal"
+
+
+@pytest.mark.parametrize("endpoint", [REFERENCE, TEXT])
+def test_prices_cover_every_resolution(endpoint):
+    entry = yaml.safe_load(LINCOLN_MODELS.read_text())["endpoints"][endpoint]
+    assert entry["rates"] == {"480p": 0.0804, "720p": 0.1735, "1080p": 0.4293, "4k": 0.8907}
+    assert (entry["unit"], entry["tier_key"]) == ("seconds", "resolution")
+
+
+def test_estimate_for_fourteen_seconds_at_720p():
+    cost, source = read_cost(LINCOLN_MODELS, TEXT, {"duration": "14", "resolution": "720p"}, None, 9.0)
+    assert (round(cost, 4), source) == (round(14 * 0.1735, 4), "unit_price")
+
+
+def test_dry_run_accepts_higgsfield_endpoints(tmp_path):
+    dry = DryRunTransport(tmp_path / "dry")
+    request_id = dry.submit(REFERENCE, ARGUMENTS)
+    url = dry.wait(REFERENCE, request_id)["video"]["url"]
+    dry.download(url, tmp_path / "out.mp4")
+    assert (tmp_path / "out.mp4").stat().st_size > 0
+
+
+def test_real_runs_route_higgsfield_steps(tmp_path):
+    gateway = gateway_for(RunContext(paths=RunPaths("lincoln", 1, root=tmp_path)))
+    assert isinstance(gateway.transport.higgsfield, HiggsfieldTransport)

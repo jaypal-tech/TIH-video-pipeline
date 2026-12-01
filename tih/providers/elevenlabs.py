@@ -18,7 +18,7 @@ from typing import Any
 import httpx
 from dotenv import dotenv_values
 
-from tih.providers.fal import ELEVENLABS_PREFIX, ProviderError, ProviderRefused, Transport, is_refusal
+from tih.providers.fal import ELEVENLABS_PREFIX, HIGGSFIELD_PREFIX, ProviderError, ProviderRefused, Transport, is_refusal
 
 API = "https://api.elevenlabs.io/v1"
 LOCAL = "https://elevenlabs.invalid/"  # https, so save_asset accepts it; never fetched
@@ -131,13 +131,16 @@ class ElevenLabsTransport:
 
 
 class RoutedTransport:
-    """`elevenlabs-api/` steps to ElevenLabs; every other step, and all uploads, to fal."""
+    """`elevenlabs-api/` steps to ElevenLabs, `higgsfield/` steps to Higgsfield; every other step, and all uploads, to fal."""
 
-    def __init__(self, fal: Transport, elevenlabs: Transport) -> None:
+    def __init__(self, fal: Transport, elevenlabs: Transport, higgsfield: Transport | None = None) -> None:
         self.fal = fal
         self.elevenlabs = elevenlabs
+        self.higgsfield = higgsfield
 
     def _for(self, endpoint: str) -> Transport:
+        if self.higgsfield is not None and endpoint.startswith(HIGGSFIELD_PREFIX):
+            return self.higgsfield
         return self.elevenlabs if endpoint.startswith(ELEVENLABS_PREFIX) else self.fal
 
     def submit(self, endpoint: str, arguments: dict[str, Any]) -> str:
@@ -147,7 +150,12 @@ class RoutedTransport:
         return self._for(endpoint).wait(endpoint, request_id)
 
     def download(self, url: str, destination: Path) -> None:
-        (self.elevenlabs if url.startswith(LOCAL) else self.fal).download(url, destination)
+        if url.startswith(LOCAL):
+            self.elevenlabs.download(url, destination)
+        elif self.higgsfield is not None and url in self.higgsfield.outputs:
+            self.higgsfield.download(url, destination)
+        else:
+            self.fal.download(url, destination)
 
     def upload(self, path: Path) -> str:
         return self.fal.upload(path)
