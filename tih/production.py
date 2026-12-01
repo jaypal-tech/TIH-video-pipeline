@@ -23,6 +23,7 @@ from tih.assets import ShotRef
 from tih.bible import load_bible
 from tih.ledger import Ledger
 from tih.providers.elevenlabs import ElevenLabsTransport, RoutedTransport
+from tih.providers.higgsfield import HiggsfieldTransport
 from tih.providers.fal import GatewayContext, GenerationResult, generate
 from tih.series import load_series
 from tih.shots import PlanError, ResolvedPlan, load_plan, plan_path, resolve_plan
@@ -107,7 +108,7 @@ def gateway_for(ctx: RunContext) -> GatewayContext:
     if ctx.gateway is not None:
         return ctx.gateway
     gateway = GatewayContext.for_run(ctx.paths)
-    gateway.transport = RoutedTransport(gateway.transport, ElevenLabsTransport())
+    gateway.transport = RoutedTransport(gateway.transport, ElevenLabsTransport(), HiggsfieldTransport())
     return gateway
 
 

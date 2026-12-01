@@ -27,6 +27,7 @@ REFUSAL_TEXT = re.compile(
     r"content.?policy|safety|sensitive|nsfw|moderation|prohibited|violat", re.I
 )
 POLL_SECONDS = 3.0
+HIGGSFIELD_PREFIX = "higgsfield/"  # Seedance steps sent to Higgsfield directly
 ELEVENLABS_PREFIX = "elevenlabs-api/"  # steps sent to ElevenLabs directly, not through fal
 MAX_WAIT_SECONDS = 1800.0
 
@@ -68,6 +69,8 @@ def _translate(error: fal_client.FalClientHTTPError, at_submit: bool) -> Excepti
 
 
 def provider_name(endpoint: str) -> str:
+    if endpoint.startswith(HIGGSFIELD_PREFIX):
+        return "higgsfield"
     return "elevenlabs" if endpoint.startswith(ELEVENLABS_PREFIX) else "fal"
 
 
