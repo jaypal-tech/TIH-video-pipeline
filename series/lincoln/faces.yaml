@@ -1,10 +1,28 @@
 characters:
+  atzerodt:
+    at: 3.3
+    crop: 720:900:0:0
+    image: series/lincoln/assets/references/faces/atzerodt.png
+    sha256: e05ca8ad8fb3ce9ab0e7f255c3f273de337d0ced306c6dffa0bd083c6c9effc5
+    source: runs/lincoln/assets/ep04/clip02/shotseedance-take2_1/scene/e76ab96daa679b45c74c9b837947a1d3a0ea03e5d4de31c9ea9ddc1ed6ee2e85.mp4
   booth:
-    at: 2.0
-    crop: 720:760:0:0
+    at: 8.0
+    crop: 720:730:0:0
     image: series/lincoln/assets/references/faces/booth.png
-    sha256: 4e31b6091f48e1bb2769bd5d7529c7a99f0621c6f1f262795ac67009bca1486e
-    source: runs/lincoln/assets/ep03/clip01/shotseedance-take1_1/scene/a3e91355ce245370353562fbea2fe4b2559adc29e5e3d0207c41e1bf5f10aaec.mp4
+    sha256: 3e3716fbf1320e5e30062ea69caed0b0c55fee5cdaebb6256b0d1e5a4bb390bd
+    source: runs/lincoln/assets/ep02/clip04/shotseedance-take4_1/scene/7ab56a9c6513cdfb9f5f9059be7c4030b65b3e8b5c9a66599e7569a79a83053a.mp4
+  browning:
+    at: 11.0
+    crop: 480:600:0:60
+    image: series/lincoln/assets/references/faces/browning.png
+    sha256: e27f1b951c78843e2b4de8d41f8a87a403943dc024938a9bbdf45c119eeccfea
+    source: runs/lincoln/assets/ep04/clip03/shotseedance-take3_1/scene/002f201f3e95d0a5560a68eb72d0b3a1d1387f6b7c67f940f288eb59ff6f4c68.mp4
+  clerk:
+    at: 7.1
+    crop: 720:900:0:0
+    image: series/lincoln/assets/references/faces/clerk.png
+    sha256: ee3fb62ae796e8cb45f9de852436e428159d4bb4f40dd4978a84c4fc20ea87a9
+    source: runs/lincoln/assets/ep04/clip01/shotseedance-take1_2/scene/690bd8be10894242685c05f892db278e8683b822809e891b1c2e2735d4256c21.mp4
   ford:
     image: series/lincoln/assets/references/faces/ford.png
     sha256: 3406c63d6541f07f648fbc8a1c878da49aa1beea0e351bc668bd74b23ce2cef0

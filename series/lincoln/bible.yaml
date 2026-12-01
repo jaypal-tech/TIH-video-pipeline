@@ -156,10 +156,11 @@ characters:
       undone, unsteady with drink
     voice: rough southern-Maryland country voice, a little slurred
   clerk:
-    name: The desk clerk
-    name_card: "THE DESK CLERK · Kirkwood House"
+    name: Robert Jones
+    aliases: ["Robert Jones", "Jones", "The desk clerk"]
+    name_card: "ROBERT JONES · desk clerk, Kirkwood House"
     episodes: [4]
-    look: man in his 30s, pomaded hair, black coat, a pen behind his ear
+    look: stout man in his late 40s, round pink clean-shaven face with no moustache, thinning sandy-grey hair combed flat, small wire-rimmed spectacles, black coat, white shirt with a stiff collar, a pen behind his ear
     voice: polite, neutral hotel voice
   atzerodt:
     name: George Atzerodt
@@ -177,7 +178,7 @@ characters:
     aliases: ["William A. Browning", "Browning"]
     name_card: "WILLIAM BROWNING · the Vice President's secretary"
     episodes: [4]
-    look: neat man in his 30s, dark frock coat, a document case under his arm
+    look: neat man in his 30s, short brown hair and a trimmed brown beard, dark frock coat, a dark felt hat, a leather document case under his arm
     voice: mild Tennessee upland accent, curious more than alarmed
   matthews:
     name: John Matthews
@@ -277,8 +278,8 @@ places:
   L10:
     name: A small upstairs room, Kirkwood House
     look: >-
-      afternoon, curtains half drawn, a thin bar of daylight, an iron bed, a
-      washstand, a bottle and a glass
+      afternoon, a plain upstairs room, curtains half drawn, a thin bar of
+      daylight, a washstand and a wooden chair
   L11:
     name: Pennsylvania Avenue
     look: >-
