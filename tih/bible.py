@@ -80,6 +80,7 @@ class Place(BaseModel):
     look: str
     plate: bool = True  # false: no empty-place plate is generated for this view
     scene_look: str | None = None  # how a scene prompt describes the place
+    reference_image: str | None = None  # a picture of the place for Seedance takes there, relative to the series folder
 
 
 class Forbidden(BaseModel):
@@ -237,6 +238,14 @@ def load_faces(series: str) -> Faces:
 def save_faces(series: str, faces: Faces) -> None:
     data = faces.model_dump(mode="json", exclude_none=True)
     faces_path(series).write_text(yaml.safe_dump(data, allow_unicode=True, sort_keys=True), encoding="utf-8")
+
+
+def place_image(series: str, place: Place) -> Path | None:
+    """The place's reference picture, or None when it has none or the file is missing."""
+    if not place.reference_image:
+        return None
+    image = series_dir(series) / place.reference_image
+    return image if image.is_file() else None
 
 
 def file_sha256(path: Path) -> str:

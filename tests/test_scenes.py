@@ -1063,6 +1063,83 @@ def test_a_possible_mixup_stops_the_run_before_any_call(faced, monkeypatch):
     assert faced.gateway.transport.uploads == {}
 
 
+def _with_place_picture(ctx, tmp_path, monkeypatch, place_id, write=True):
+    image = tmp_path / "pictures" / f"{place_id}.png"
+    if write:
+        image.parent.mkdir(exist_ok=True)
+        image.write_bytes(place_id.encode())
+    bible = scenes_stage.load_bible("lincoln")
+    bible.places[place_id].reference_image = str(image)
+    monkeypatch.setattr(scenes_stage, "load_bible", lambda series: bible)
+    return image
+
+
+def _scene_requests(asked):
+    return {a["prompt"]: (e, a) for e, a in _video_requests(asked)}
+
+
+def test_a_take_at_a_place_with_a_picture_carries_it_after_the_faces(faced, tmp_path, monkeypatch):
+    plan = load_resolved(faced)
+    takes = [t for t in scene_takes(plan, "seedance") if t.shots[0].cast]
+    place = takes[0].place
+    expected = [t for t in takes if t.place == place]
+    plain = _record_calls(faced, monkeypatch)
+    run_scenes(faced, "seedance")
+    before = {r.shot: r.fingerprint for r in _take_rows(faced) if r.step == "scene"}
+    assert len(_video_requests(plain)) == len(before)
+
+    placed = _staged(tmp_path / "placed", monkeypatch)
+    _with_place_picture(placed, tmp_path, monkeypatch, place)
+    asked = _record_calls(placed, monkeypatch)
+    run_scenes(placed, "seedance")
+    uploads = placed.gateway.transport.uploads
+    requests = _video_requests(asked)
+    assert len(requests) == len(before)
+    with_setting = [a for _, a in requests if "is the setting," in a["prompt"]]
+    assert len(with_setting) >= len(expected) > 0
+    for arguments in with_setting:
+        names = [uploads[url].stem for url in arguments["image_urls"]]
+        count = len(names)
+        assert names[-1] == place and f"@Image{count} is the setting, " in arguments["prompt"]
+        assert f"@Image{count} is the face" not in arguments["prompt"]
+    after = {r.shot: r.fingerprint for r in _take_rows(placed) if r.step == "scene"}
+    unchanged = {shot for shot in after if after[shot] == before[shot]}
+    other_takes = {f"seedance-take{t.id}" for t in [opening_take(plan), *scene_takes(plan, "seedance")] if t.place != place}
+    assert other_takes <= unchanged
+
+
+def test_the_opening_take_never_carries_a_place_picture(faced, tmp_path, monkeypatch):
+    plan = load_resolved(faced)
+    _with_place_picture(faced, tmp_path, monkeypatch, opening_take(plan).place)
+    asked = _record_calls(faced, monkeypatch)
+    run_scenes(faced, "seedance")
+    opening = next(a for e, a in _video_requests(asked) if e.endswith("text-to-video") and "image_urls" not in a)
+    assert "References:" not in opening["prompt"]
+
+
+def test_a_missing_place_picture_leaves_every_request_as_it_was(faced, tmp_path, monkeypatch):
+    run_scenes(faced, "seedance")
+    expected = {r.shot: r.fingerprint for r in _take_rows(faced) if r.step == "scene"}
+    plan = load_resolved(faced)
+    absent = _staged(tmp_path / "absent", monkeypatch)
+    _with_place_picture(absent, tmp_path, monkeypatch, scene_takes(plan, "seedance")[0].place, write=False)
+    asked = _record_calls(absent, monkeypatch)
+    run_scenes(absent, "seedance")
+    assert {r.shot: r.fingerprint for r in _take_rows(absent) if r.step == "scene"} == expected
+    assert not any("is the setting," in a["prompt"] for _, a in _video_requests(asked))
+
+
+def test_switch_off_means_no_place_picture_either(faced, tmp_path, monkeypatch):
+    plan = load_resolved(faced)
+    _with_place_picture(faced, tmp_path, monkeypatch, scene_takes(plan, "seedance")[0].place)
+    bible = scenes_stage.load_bible("lincoln")
+    bible = bible.model_copy(update={"style": bible.style.model_copy(update={"seedance_face_frames": False})})
+    monkeypatch.setattr(scenes_stage, "load_bible", lambda series: bible)
+    asked = _record_calls(faced, monkeypatch)
+    run_scenes(faced, "seedance")
+    assert {e for e, _ in asked if "video" in e} == {"bytedance/seedance-2.0/text-to-video"}
+
+
 # --- first appearances: a new character's own take is taken once, then reused ---
 
 VIDEO_ENDPOINTS = ("text-to-video", "reference-to-video")
