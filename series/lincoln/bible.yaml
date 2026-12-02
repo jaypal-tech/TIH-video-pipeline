@@ -80,7 +80,6 @@ characters:
     reference_cue: "with a chin beard and swept-back hair"
     name_card: "ABRAHAM LINCOLN · President · 56"
     episodes: [1, 2]
-    face_reference: false
     screen_name: "THE PRESIDENT"
     scene_look: "a 56-year-old man, very tall and gaunt, a deeply lined hollow-cheeked face, a dark chin beard with no moustache, dark tousled hair, a black frock coat, a white shirt and a black bow tie"
     scene_voice: "a high, clear, reedy tenor with a Kentucky accent, slow and deliberate, pitched to carry over a silent crowd"
@@ -96,7 +95,7 @@ characters:
     name: Tad Lincoln
     aliases: ["Tad Lincoln", "Tad"]
     name_card: "TAD LINCOLN · his son · 12"
-    episodes: [1]
+    episodes: []
     face_reference: false
     screen_name: "THE BOY"
     scene_look: "a 12-year-old boy with dark hair, a small dark wool jacket and a white collar"
@@ -186,7 +185,7 @@ characters:
     name_card: "JOHN MATTHEWS · actor, Booth's friend"
     episodes: [5]
     look: man in his 30s, an actor's face, clean-shaven, light overcoat, top hat
-    voice: null # silent in ep 5
+    voice: soft, uneasy, stage-trained voice, hesitant
   julia_grant:
     name: Julia Dent Grant
     aliases: ["Julia Dent Grant", "Julia Grant", "Mrs. Grant"]
@@ -281,16 +280,17 @@ places:
       afternoon, a plain upstairs room, curtains half drawn, a thin bar of
       daylight, a washstand and a wooden chair
   L11:
-    name: Pennsylvania Avenue
+    name: Fourteenth Street, near Willard's Hotel
     look: >-
-      about 4 pm, low spring sun, a wide unpaved avenue, horse traffic, a plank
-      sidewalk
+      about 5 pm, low spring sun, a wide unpaved street, horse traffic, a plank
+      sidewalk, a long hotel front behind
   L12:
     name: A rented room, Herndon House
     look: >-
       8 pm, one candle on the washstand and nothing else, a narrow room, a map
-      of Washington spread on the bed with lines visible and no readable
-      words, a hat on the bedpost
+      of Washington spread on a small table with lines visible and no readable
+      words
+    reference_image: assets/references/places/L12.png
 
 props:
   gloves: Booth's black kid gloves, which he takes off and puts on

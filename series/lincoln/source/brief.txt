@@ -1034,20 +1034,22 @@ Dramatized:
 	•	Atzerodt's scene: his room is documented, and the footsteps and the drink are staged. Nothing implies he knew the plan yet. By his own account, he learned of the killing at the 8 pm meeting (ep 5).
 Ep 5: Ten Fifteen
 Documented:
-	•	On the afternoon of April 14, Booth gave his fellow actor John Matthews a sealed letter for the National Intelligencer. Matthews later said he read it and burned it after the assassination.
+	•	On the afternoon of April 14, Booth gave his fellow actor John Matthews a sealed letter for the National Intelligencer. Booth's own diary says he left "a long article" for one of its editors. Matthews later said he read it and burned it after the assassination; its words are not known.
 	•	Grant and Julia left Washington by the evening train.
-	•	The 8 pm meeting at the Herndon House and the three-target plan: Booth would take Lincoln, Powell Seward and Atzerodt Johnson, at about 10:15. This rests on Atzerodt's statements and trial testimony.
 	•	Seward was bedridden after his carriage accident of April 5.
-	•	Booth carried a single-shot Derringer.
+	•	Booth carried a single-shot Philadelphia Deringer, .44 caliber according to Ford's Theatre. It fired one lead ball and was recovered in the box.
+	•	Lincoln was shot at about 10:15 pm.
 Reported:
-	•	The rider at the carriage is Julia Grant's later recollection (her memoirs). She did not identify him at the time, and the link to Booth is hers, made afterwards. The super quotes no words, only that she wrote of it.
-	•	That Grant's carriage passed while Booth was with Matthews comes from Matthews's later account.
-	•	"I won't kill anybody" is the substance of Atzerodt's own statements, in which he says he refused. It is self-serving, from a man trying to save his neck, and it is tagged REPORTED.
+	•	The handoff to Matthews was about 5 pm on Fourteenth Street near Willard's Hotel, or outside Grover's Theatre (secondary accounts differ). It was not on Pennsylvania Avenue. That Booth told Matthews to deliver it unless he heard from him first is a secondary account.
+	•	That Grant's carriage passed while Booth was with Matthews comes from Matthews's later account. The rider at the carriage is Julia Grant's later recollection (her memoirs). She did not identify him at the time, and the link to Booth is hers, made afterwards. The super quotes no words, only that she wrote of it.
+	•	The evening meeting: Atzerodt's statements differ on the hour and the place (about 6:30 or 7 pm, or 8 pm; the Herndon House, or Powell's room). Present: Booth, Powell and Atzerodt. Whether Herold was there is not settled. The three-target plan (Booth the President, Powell Seward, Atzerodt Johnson) appears in one statement, made through his lawyer at the trial, and it also has Booth taking General Grant. It is self-serving, from a man trying to save his neck, and it is tagged REPORTED.
+	•	Atzerodt's own words in his statements: "I did not come for that and was not willing to murder a person." and "I told him I would not do it; that I had gone into the thing to capture, but I was not going to kill." Both are self-serving and tagged REPORTED.
+	•	No Atzerodt statement gives a planned time of 10:15. The shot at about 10:15 is documented separately.
 Dramatized:
-	•	All untagged lines.
+	•	All untagged lines, including "You are in it now."
 	•	Booth pinning Atzerodt to the door. Atzerodt said Booth threatened him, and the physical action is ours.
-	•	Who stood where in the room, and Herold's watch.
-	•	Whether all four were in the room together at 8 pm is itself an "accounts say" (see §5).
+	•	Who stood where in the room. How Booth loaded the Deringer is not documented, so it is only shown, never loaded.
+	•	Booth saying "Ten fifteen."
 
 Cast (name cards, and why they look like this)
 Character

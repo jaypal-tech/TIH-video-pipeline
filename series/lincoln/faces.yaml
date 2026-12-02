@@ -51,6 +51,12 @@ characters:
     image: series/lincoln/assets/references/faces/mary_surratt.png
     sha256: d918acbeb44e542a0f93bd7ac844665cab57caeb99ab28334ab287304c04d426
     source: runs/lincoln/assets/ep03/clip04/shotseedance-take4_1/scene/b54f431996d5d1ff7eaafd5b3060148a36e0666b613310c53bc747d3de21e245.mp4
+  matthews:
+    at: 5.2
+    crop: 720:900:0:60
+    image: series/lincoln/assets/references/faces/matthews.png
+    sha256: 5984ef0e7515d58523180b72a65f057e32e455101af702e8451162e28d3d9a8d
+    source: runs/lincoln/assets/ep05/clip01/shotseedance-take1_1/scene/6c32027183e79a3e6098bdf4715016c14fc2b5ef9069e203f9646c337656a303.mp4
   powell:
     at: 9.781
     crop: 720:896:0:0
