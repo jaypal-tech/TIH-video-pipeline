@@ -90,8 +90,10 @@ Pick a frame that is not a close-up. Locking, or changing, a face asks for the L
 ```bash
 tih lock voice narrator --voice-id <id> $S     # voices are chosen from ElevenLabs stock voices
 tih lock voice booth --voice-id <id> $S
-tih lock place L12 --image <picture.png> $S    # a place picture passed into every clip set there
 ```
+
+A place picture for Seedance is a file under `series/<s>/assets/references/places/` named in the place's
+`reference_image` in `bible.yaml`. It is passed into every clip set there. Changing it asks for the Look Lock again.
 
 ## Rehearse first ($0)
 
