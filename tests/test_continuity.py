@@ -162,6 +162,15 @@ def test_elements_double_price():
     assert bound == pytest.approx(3 * 0.112 * 2)
 
 
+def test_motion_brief_names_elements_in_cast_order(episode_one):
+    bible = load_bible("lincoln")
+    plan = resolve_plan(_plan_with(lambda p: None), episode_one, bible)
+    two = next(s for s in plan.shots if s.id == "1.6")
+    prompt = motion_brief(two, bible)["prompt_kling"]
+    assert "@Element1" in prompt and "@Element2" in prompt
+    assert "@Element" not in motion_brief(two, bible)["prompt_hailuo"]
+
+
 def test_grade_filters_before_text(episode_one, tmp_path):
     bible = load_bible("lincoln")
     assert grade_filters(Grade(eq="contrast=1.05", grain=6)) == ["eq=contrast=1.05", "noise=alls=6:allf=t"]
