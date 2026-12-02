@@ -26,17 +26,23 @@ def in_repo(monkeypatch):
     monkeypatch.chdir(ROOT)
 
 
+def bible_without_lincoln_intro():  # Lincoln has a locked face in the real bible; these tests are about Booth and Powell
+    bible = load_bible("lincoln")
+    bible.characters["lincoln"].face_reference = False
+    return bible
+
+
 @pytest.fixture
 def takes(tmp_path):
     ctx = RunContext(paths=RunPaths("lincoln", 1, root=tmp_path))
     run_stage(ctx, "record")
     episode = Episode.model_validate(yaml.safe_load((ctx.paths.scope_dir / "record" / "script.yaml").read_text(encoding="utf-8")))
-    return scene_takes(resolve_plan(load_plan(FILM_PLAN), episode, load_bible("lincoln")), "seedance")
+    return scene_takes(resolve_plan(load_plan(FILM_PLAN), episode, bible_without_lincoln_intro()), "seedance")
 
 
 @pytest.fixture
 def bible():
-    return load_bible("lincoln")
+    return bible_without_lincoln_intro()
 
 
 def faces_for(tmp_path, *character_ids):

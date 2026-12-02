@@ -53,14 +53,6 @@ def in_repo(monkeypatch):
     monkeypatch.setattr(scenes_stage, "load_faces", lambda series: Faces())  # a local faces.yaml must not change these tests
 
 
-def test_lincoln_and_tad_are_never_face_references():
-    bible = load_bible("lincoln")
-    assert bible.characters["lincoln"].face_reference is False
-    assert bible.characters["tad"].face_reference is False
-    assert bible.characters["booth"].face_reference is True
-    assert bible.characters["powell"].face_reference is True
-
-
 def test_reverse_lawn_view_needs_no_plate():
     bible = load_bible("lincoln")
     assert bible.places["L1R"].plate is False
@@ -1151,6 +1143,14 @@ def held(monkeypatch):
     faces = Faces()
     monkeypatch.setattr(scenes_stage, "load_faces", lambda series: faces)
     monkeypatch.setattr(cli, "load_faces", lambda series: faces)
+
+    def bible_without_lincoln_intro(series):  # Lincoln has a locked face in the real bible; these tests are about Booth and Powell
+        bible = load_bible(series)
+        bible.characters["lincoln"].face_reference = False
+        return bible
+
+    monkeypatch.setattr(scenes_stage, "load_bible", bible_without_lincoln_intro)
+    monkeypatch.setattr(cli, "load_bible", bible_without_lincoln_intro)
     return faces
 
 

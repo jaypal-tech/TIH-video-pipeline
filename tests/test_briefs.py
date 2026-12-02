@@ -179,15 +179,6 @@ def test_veo_prompt_is_labelled_and_within_the_guides_length(plan, bible):
         assert "push in" not in prompt and "push-in" not in prompt
 
 
-def test_veo_describes_an_unreferenced_face_in_words(plan, bible):
-    take = next(t for t in scene_takes(plan, "veo") if t.shots[0].cast == ["lincoln"])
-    prompt = scene_brief(take, bible, plate=False)["prompt_veo"]
-    lincoln = bible.characters["lincoln"].look.replace('"', "")
-    assert lincoln.split(", ", 1)[1] in prompt and lincoln.split(",")[0] in prompt
-    assert bible.characters["lincoln"].scene_look not in prompt
-    assert "reference image" not in prompt
-
-
 def test_real_names_never_reach_a_prompt(plan, bible):
     prompts = [p for flow in FLOWS for t in scene_takes(plan, flow) for p in scene_brief(t, bible, plate=False).values()]
     prompts += opening_brief(bible.places[plan.shots[0].place], bible, plate=True).values()
