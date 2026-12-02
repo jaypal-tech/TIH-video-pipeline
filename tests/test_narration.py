@@ -21,8 +21,10 @@ from tih.paths import RunPaths
 from tih.production import NoUsableTake, load_resolved, read_takes
 from tih.providers.dry import DryRunTransport
 from tih.scenes import (
+    NARRATION_GAP,
+    clear_of_speech,
     NARRATION_LEAD, OPENING_ID, OPENING_NARRATION_LEAD, OPENING_SECONDS, Caption, Narration, NarrationTooLong,
-    as_shot, narration_extras, narration_lines, narration_pages, narration_starts, scene_takes, without_overlap,
+    as_shot, check_narration_fit, narration_extras, narration_lines, narration_pages, narration_starts, scene_takes, without_overlap,
 )
 from tih.series import SeriesConfig
 from tih.shots import PlanError, ShotPlan, load_plan, resolve_plan
@@ -135,7 +137,7 @@ def test_a_mislabelled_narration_line_is_a_violation(tmp_path, change):
 
 
 def test_the_final_beat_may_carry_narration(tmp_path):
-    assert "dramatized_close" not in _checked(tmp_path, None)
+    assert _checked(tmp_path, None) == []
 
 
 # --- the plan ---
@@ -389,6 +391,25 @@ def test_narration_that_never_says_its_words_stops_the_stage(tmp_path, monkeypat
         run_stage(ctx, "narration")
 
 
+def test_a_narration_line_that_cannot_fit_stops_the_stage_before_any_video(tmp_path, monkeypatch):
+    monkeypatch.setattr("tih.providers.dry.SECONDS_PER_WORD", 0.8)  # the plan expects a quicker voice than this one speaks
+    ctx = _staged(tmp_path, monkeypatch)
+    with pytest.raises(NarrationTooLong, match=r"narration line e1c\db\d .* runs \d+\.\d+ s past"):
+        run_stage(ctx, "narration")
+    assert not (ctx.paths.scope_dir / "narration" / "DONE.json").exists()
+
+
+def test_the_early_check_gives_each_take_the_room_its_request_leaves(tmp_path):
+    plan = _resolved(tmp_path)
+    takes = scene_takes(plan, "seedance")
+    line = _line(plan, "e1c3b3", 3.1)  # 0.4 s past its 3.0 s shot, the last of take 3.1
+    check_narration_fit(plan, takes, [_line(plan, "e1c3b3", 2.3)], (4, 15))
+    with pytest.raises(NarrationTooLong, match=r"e1c3b3 .* runs 0.40 s past its shots; take 3.1 has 0.00 s of clip left"):
+        check_narration_fit(plan, takes, [line], (4, 15))
+    shorter = [t.model_copy(update={"duration": 2.4}) if t.id == "3.1" else t for t in takes]
+    check_narration_fit(plan, shorter, [line], (4, 15))  # a 2.4 s take is requested at 4 s, which leaves room
+
+
 def test_the_scenes_stage_does_not_expect_narration_in_a_takes_sound(tmp_path, monkeypatch):
     ctx = _staged(tmp_path, monkeypatch)
     run_stage(ctx, "scenes_seedance")
@@ -513,7 +534,7 @@ def test_the_writer_is_told_how_the_narrator_carries_the_story():
         "`speaker: NARRATOR`, `delivery: narration`, `evidence: narration`",
         "a 14-year-old",
         "at most about 16 words",
-        "about a third of the runtime",
+        "about 15% of the runtime",
         "A beat has either a narration line or a character line",
         "A `real_words` sentence is kept whole in one beat, or at most two consecutive beats; never scatter it",
         "Character lines are short, about 5 words",
@@ -592,3 +613,27 @@ def test_a_narrated_rehearsal_has_the_narrator_in_the_master_and_no_overlapping_
     for beat, row in placed.items():
         mine = [p for p in pages if row["start"] <= p.start < row["end"]]
         assert " ".join(p.text for p in mine) == lines[beat].text
+
+
+def test_a_narrator_over_speech_waits_until_the_speech_ends():
+    moved = clear_of_speech({"a": 11.8}, {"a": 3.6}, [(13.7, 15.1)])
+    assert moved == {"a": pytest.approx(15.1 + NARRATION_GAP)}
+
+
+def test_a_narrator_that_is_clear_of_speech_stays_put():
+    assert clear_of_speech({"a": 5.0}, {"a": 3.0}, [(9.0, 10.0), (1.0, 2.0)]) == {"a": 5.0}
+
+
+def test_a_narrator_is_not_moved_further_than_the_limit():
+    assert clear_of_speech({"a": 5.0}, {"a": 3.0}, [(6.0, 12.0)]) == {"a": 5.0}
+
+
+def test_a_narrator_is_not_moved_onto_the_next_line():
+    assert clear_of_speech({"a": 5.0}, {"a": 3.0}, [(6.0, 7.0), (8.0, 9.0)]) == {"a": 5.0}
+
+
+def test_two_narrators_do_not_end_up_on_top_of_each_other():
+    moved = clear_of_speech({"a": 5.0, "b": 8.0}, {"a": 3.0, "b": 3.0}, [(6.0, 7.0)])
+    first, second = moved["a"], moved["b"]
+    assert first >= 7.0 + NARRATION_GAP - 1e-9
+    assert second >= first + 3.0 or second + 3.0 <= first

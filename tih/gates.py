@@ -9,6 +9,8 @@ import json
 from datetime import UTC, datetime
 from pathlib import Path
 
+import yaml
+
 from tih.bible import faces_path, file_sha256, locks_path, series_dir
 from tih.paths import RunPaths
 from tih.shots import plan_path
@@ -22,6 +24,16 @@ class GateNotApproved(RuntimeError):
 
 class ArtifactChanged(RuntimeError):
     """A file changed after the owner approved it."""
+
+
+def _place_pictures(series: str) -> list[Path]:
+    """The reference pictures the bible's places name that exist on disk."""
+    bible = series_dir(series) / "bible.yaml"
+    data = yaml.safe_load(bible.read_text(encoding="utf-8")) if bible.exists() else None
+    places = data.get("places") if isinstance(data, dict) else None
+    named = [place.get("reference_image") for place in places.values()] if isinstance(places, dict) else []
+    pictures = [series_dir(series) / name for name in named if name]
+    return [picture for picture in pictures if picture.is_file()]
 
 
 def gate_artifacts(paths: RunPaths, gate: str) -> list[Path]:
@@ -38,6 +50,7 @@ def gate_artifacts(paths: RunPaths, gate: str) -> list[Path]:
             locks_path(paths.series),
             plan_path(paths),
             *([faces] if faces.exists() else []),
+            *_place_pictures(paths.series),
         ]
     if gate == "picture":
         return [paths.scope_dir / "cut_seedance" / "final.mp4"]  # the only flow built so far

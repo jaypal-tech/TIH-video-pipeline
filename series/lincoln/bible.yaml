@@ -50,12 +50,12 @@ characters:
     name_card: "JOHN WILKES BOOTH · America's matinee idol · 26"
     episodes: [1, 2, 3, 4, 5]
     screen_name: "THE ACTOR"
-    scene_look: "a 26-year-old man, jet-black curly hair to the collar, long sideburns, a thick black handlebar moustache with upturned ends, dark eyes under heavy brows, pale handsome face, a black flat-crowned wide-brimmed hat, a white high collar with a black silk cravat, a dark wool frock coat with a dark velvet collar, dark leather gloves"
+    scene_look: "a 26-year-old man, jet-black curly hair to the collar, long sideburns, a thick black handlebar moustache with upturned ends, dark eyes under heavy brows, pale handsome face, a black bowler hat, a white high collar with a black silk cravat, a dark wool frock coat with a dark velvet collar, dark leather gloves"
     scene_voice: "a smooth, controlled, educated American baritone, almost a whisper"
     look: >-
       26-year-old man, 5'8" athletic build, pale skin, dark intense eyes,
       jet-black curly hair, neat black mustache, black broadcloth frock coat,
-      white high collar, black silk cravat, black slouch hat, black kid gloves,
+      white high collar, black silk cravat, black bowler hat, black kid gloves,
       magnetic and controlled, not glamorous
     must: [black mustache, black kid gloves]
     voice: >-
@@ -80,7 +80,6 @@ characters:
     reference_cue: "with a chin beard and swept-back hair"
     name_card: "ABRAHAM LINCOLN · President · 56"
     episodes: [1, 2]
-    face_reference: false
     screen_name: "THE PRESIDENT"
     scene_look: "a 56-year-old man, very tall and gaunt, a deeply lined hollow-cheeked face, a dark chin beard with no moustache, dark tousled hair, a black frock coat, a white shirt and a black bow tie"
     scene_voice: "a high, clear, reedy tenor with a Kentucky accent, slow and deliberate, pitched to carry over a silent crowd"
@@ -96,7 +95,7 @@ characters:
     name: Tad Lincoln
     aliases: ["Tad Lincoln", "Tad"]
     name_card: "TAD LINCOLN · his son · 12"
-    episodes: [1]
+    episodes: []
     face_reference: false
     screen_name: "THE BOY"
     scene_look: "a 12-year-old boy with dark hair, a small dark wool jacket and a white collar"
@@ -143,7 +142,7 @@ characters:
     name_card: "LOUIS WEICHMANN · her boarder · 22"
     episodes: [3]
     look: >-
-      22-year-old man, round-faced, heavy-set, clerk's dark suit, a bowler,
+      22-year-old man, round-faced, heavy-set, clerk's dark suit, a black silk top hat,
       gloves, eager to please
     voice: quick, slightly nasal city clerk, raised in Philadelphia
   lloyd:
@@ -152,14 +151,15 @@ characters:
     name_card: "JOHN LLOYD · tavern keeper, Surrattsville"
     episodes: [3]
     look: >-
-      man in his 40s, thick-set, ruddy face, rumpled country coat, collar
+      man in his 40s, thick-set, ruddy face, rumpled olive-brown country coat, collar
       undone, unsteady with drink
     voice: rough southern-Maryland country voice, a little slurred
   clerk:
-    name: The desk clerk
-    name_card: "THE DESK CLERK · Kirkwood House"
+    name: Robert Jones
+    aliases: ["Robert Jones", "Jones", "The desk clerk"]
+    name_card: "ROBERT JONES · desk clerk, Kirkwood House"
     episodes: [4]
-    look: man in his 30s, pomaded hair, black coat, a pen behind his ear
+    look: stout man in his late 40s, round pink clean-shaven face with no moustache, thinning sandy-grey hair combed flat, small wire-rimmed spectacles, black coat, white shirt with a stiff collar, a pen behind his ear
     voice: polite, neutral hotel voice
   atzerodt:
     name: George Atzerodt
@@ -177,7 +177,7 @@ characters:
     aliases: ["William A. Browning", "Browning"]
     name_card: "WILLIAM BROWNING · the Vice President's secretary"
     episodes: [4]
-    look: neat man in his 30s, dark frock coat, a document case under his arm
+    look: neat man in his 30s, short brown hair and a trimmed brown beard, dark frock coat, a dark felt hat, a leather document case under his arm
     voice: mild Tennessee upland accent, curious more than alarmed
   matthews:
     name: John Matthews
@@ -185,7 +185,7 @@ characters:
     name_card: "JOHN MATTHEWS · actor, Booth's friend"
     episodes: [5]
     look: man in his 30s, an actor's face, clean-shaven, light overcoat, top hat
-    voice: null # silent in ep 5
+    voice: soft, uneasy, stage-trained voice, hesitant
   julia_grant:
     name: Julia Dent Grant
     aliases: ["Julia Dent Grant", "Julia Grant", "Mrs. Grant"]
@@ -259,11 +259,13 @@ places:
       curtains, soft grey light, a hall doorway at frame right
   L7:
     name: A country road, Prince George's County, Maryland
+    reference_image: assets/references/places/L7.png
     look: >-
       afternoon in early spring, bare fields, rutted mud, a split-rail fence,
       a hired one-horse buggy
   L8:
     name: The Surratt tavern yard, Surrattsville
+    reference_image: assets/references/places/L8.png
     look: >-
       about 5 pm, low sun, a two-storey clapboard tavern, a woodpile, a second
       buggy pulling in
@@ -275,19 +277,20 @@ places:
   L10:
     name: A small upstairs room, Kirkwood House
     look: >-
-      afternoon, curtains half drawn, a thin bar of daylight, an iron bed, a
-      washstand, a bottle and a glass
+      afternoon, a plain upstairs room, curtains half drawn, a thin bar of
+      daylight, a washstand and a wooden chair
   L11:
-    name: Pennsylvania Avenue
+    name: Fourteenth Street, near Willard's Hotel
     look: >-
-      about 4 pm, low spring sun, a wide unpaved avenue, horse traffic, a plank
-      sidewalk
+      about 5 pm, low spring sun, a wide unpaved street, horse traffic, a plank
+      sidewalk, a long hotel front behind
   L12:
     name: A rented room, Herndon House
     look: >-
       8 pm, one candle on the washstand and nothing else, a narrow room, a map
-      of Washington spread on the bed with lines visible and no readable
-      words, a hat on the bedpost
+      of Washington spread on a small table with lines visible and no readable
+      words
+    reference_image: assets/references/places/L12.png
 
 props:
   gloves: Booth's black kid gloves, which he takes off and puts on

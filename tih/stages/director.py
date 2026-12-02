@@ -14,7 +14,7 @@ from tih.gates import require_approved
 from tih.llm import LlmContext, ask_json
 from tih.preflight import bible_gaps
 from tih.series import SeriesConfig, load_series
-from tih.shots import PlanError, ShotPlan, example_plan_path, plan_path, render_plan, resolve_plan
+from tih.shots import PlanError, ShotPlan, example_plan_path, plan_path, render_plan, resolve_plan, snap_ambience
 from tih.stages.registry import RunContext, Stage, register
 from tih.stages.story_room import PROMPTS, _tag, _yaml
 from tih.story.models import Episode
@@ -75,10 +75,10 @@ def _run(ctx: RunContext, llm: LlmContext) -> None:
     base = _brief(config, bible_text, example, script)
     task = f"Write the shot plan for episode {number}."
     system = (PROMPTS / "director.md").read_text(encoding="utf-8")
-    plan = ask_json(llm, "director", system, base + task, ShotPlan)
+    plan = snap_ambience(ask_json(llm, "director", system, base + task, ShotPlan), script)
     problems = _problems(plan, number, script, bible, config.runtime_s)
     if problems:
-        plan = ask_json(
+        plan = snap_ambience(ask_json(
             llm,
             "director_repair",
             system,
@@ -87,7 +87,7 @@ def _run(ctx: RunContext, llm: LlmContext) -> None:
             + _tag("problems", problems)
             + f"{task} Fix these problems and change nothing else. Return the full plan.",
             ShotPlan,
-        )
+        ), script)
         problems = _problems(plan, number, script, bible, config.runtime_s)
         if problems:
             raise DirectorFailed(f"Shot plan still has problems:\n{problems}")

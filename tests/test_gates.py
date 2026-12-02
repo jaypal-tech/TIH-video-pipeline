@@ -84,3 +84,45 @@ def test_deleting_an_approved_faces_file_stops_the_look_gate(paths, tmp_path, mo
     faces_path("demo").unlink()
     with pytest.raises(ArtifactChanged, match="faces.yaml"):
         require_approved(paths, "look")
+
+
+def _look_files(paths, tmp_path, bible):
+    series = tmp_path / "series" / "demo"
+    (series / "assets").mkdir(parents=True)
+    plan_path(paths).parent.mkdir(parents=True, exist_ok=True)
+    (series / "bible.yaml").write_text(bible)
+    for file in (locks_path("demo"), plan_path(paths)):
+        file.write_text("v1\n")
+    return series
+
+
+PLACE_BIBLE = "places:\n  L7:\n    name: Road\n    look: mud\n    reference_image: assets/L7.png\n"
+
+
+def test_look_gate_covers_a_places_picture_when_the_file_exists(paths, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    series = _look_files(paths, tmp_path, PLACE_BIBLE)
+    picture = series.relative_to(tmp_path) / "assets" / "L7.png"
+    assert picture not in gate_artifacts(paths, "look")
+    (series / "assets" / "L7.png").write_bytes(b"v1")
+    assert picture in gate_artifacts(paths, "look")
+
+
+def test_changing_a_places_picture_stops_the_look_gate(paths, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    series = _look_files(paths, tmp_path, PLACE_BIBLE)
+    (series / "assets" / "L7.png").write_bytes(b"v1")
+    approve(paths, "look")
+    require_approved(paths, "look")
+    (series / "assets" / "L7.png").write_bytes(b"v2")
+    with pytest.raises(ArtifactChanged, match="L7.png"):
+        require_approved(paths, "look")
+
+
+def test_adding_a_places_picture_after_approval_stops_the_look_gate(paths, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    series = _look_files(paths, tmp_path, PLACE_BIBLE)
+    approve(paths, "look")
+    (series / "assets" / "L7.png").write_bytes(b"v1")
+    with pytest.raises(ArtifactChanged, match="L7.png"):
+        require_approved(paths, "look")

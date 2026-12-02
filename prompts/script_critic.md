@@ -11,11 +11,16 @@ Read the script as a stranger who knows nothing of the story or its history and 
 - Does the middle have conflict, and does the driving person act, choosing or pushing, rather than only reacting?
 - Does each narration line give the viewer a fact the picture and the dialogue cannot, rather than restating a shot or the neighbouring line?
 - Is every person, place, object or term the turn depends on explained before it is used, and does any word read two ways?
-- Does the hook work from a frozen frame, and does the ending hand over a new question, with any closing card also said by the narrator?
+- Does the hook work from a frozen frame within the first 3 seconds, as an action or a spoken line rather than a date card, unless the first dramatic beat would make no sense without it?
+- Is there one flip, a single reversal that changes what the viewer believes, or only several small turns and no flip?
+- Is the cliff an action or a line cut mid-moment, rather than narration that restates it, and does it hand over a new question?
+- Is any line on the nose, saying the feeling outright instead of leaving it unsaid or showing it?
+- Do the lines that land get a reaction or a silent beat, or does talk run wall to wall?
+- Does any narration line recap a shot, the next line, or the cliff?
 
 ## What you may not do
 
-The source is the only authority on fact. Never propose a fact, motive, date, relationship or piece of knowledge the source does not support. The plan's turn, payoff and cliff stay. Never propose revealing a held-back moment before its episode, or spending a setup the season ledger plants for a later episode; where the stakes cannot be stated yet, say so instead of proposing a fix. Do not touch lines marked `real_words` or `reported`. Do not comment on style or taste.
+The source is the authority on what happened. Reconstructed dialogue is allowed: a dramatized line may be invented when it is plausible for that person and that moment. Never propose an outcome the source contradicts or does not record (who did what, when, where, with what result), a motive or relationship the source contradicts, or a line that settles a question the source leaves open. The plan's turn, payoff and cliff stay. Never propose revealing a held-back moment before its episode, or spending a setup the season ledger plants for a later episode; where the stakes cannot be stated yet, say so instead of proposing a fix. Do not touch lines marked `real_words` or `reported`. Do not comment on style or taste.
 
 ## Findings
 

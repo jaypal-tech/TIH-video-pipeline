@@ -20,6 +20,8 @@ CAPTION_LEAD = 0.2  # seconds a card or super may lead its shot's first word
 CAPTION_TAIL = 0.4  # seconds a caption page stays after its last word, unless the next page starts sooner
 PAGE_ENDINGS = (",", ".", "?", "!", "…")
 NARRATION_LEAD = 0.3  # seconds into its first shot that a narration line starts
+NARRATION_GAP = 0.25  # seconds of quiet between speech and a narrator that waited for it
+NARRATION_MAX_SHIFT = 4.0  # a narrator waits at most this long for speech to end
 OPENING_NARRATION_LEAD = 0.5  # seconds into the film that the opening's narration line starts
 CUT_TOLERANCE = 2.0  # seconds a cut found in a clip may sit from its planned time and still be that cut
 
@@ -222,6 +224,45 @@ def narration_starts(plan: ResolvedPlan, lines: list[NarrationLine]) -> dict[str
         else shots[line.shots[0]].start_s + NARRATION_LEAD
         for line in lines
     }
+
+
+def clear_of_speech(
+    starts: dict[str, float], lengths: dict[str, float], speech: list[tuple[float, float]],
+    max_shift: float = NARRATION_MAX_SHIFT, gap: float = NARRATION_GAP,
+) -> dict[str, float]:
+    """Narration starts moved later, only as far as needed, so no narrator speaks over a character.
+
+    The clips decide when the characters really speak, so a line planned for a quiet shot can land on
+    speech. A narrator waits for the speech to end, if that is within `max_shift` and it then clears
+    every later line; otherwise it stays where it was.
+    """
+    busy = list(speech)
+    result = {}
+    for beat in sorted(starts, key=starts.get):
+        start, length = starts[beat], lengths[beat]
+        moved = start
+        while clash := [end for begin, end in busy if begin < moved + length and end > moved]:
+            moved = max(clash) + gap
+        result[beat] = moved if moved - start <= max_shift else start
+        busy.append((result[beat], result[beat] + length))
+    return result
+
+
+def check_narration_fit(
+    plan: ResolvedPlan, takes: list[SceneTake], lines: list[Narration], allowed: tuple[int, int],
+) -> None:
+    """Stops before any video is bought when a narration line cannot fit.
+
+    The cut applies this rule to the clips as shot. Here the clips do not exist
+    yet, so each take is given the room its request will leave (whole seconds,
+    up to the model's longest clip) and every voice is taken at its planned start.
+    """
+    room = {
+        take.id: min(request_seconds(take, allowed), MAX_TAKE_SECONDS) - take.duration
+        for take in takes
+        if all(shot.speed == 1.0 and shot.freeze_at is None for shot in take.shots)
+    }
+    narration_extras(plan, takes, lines, room, {})
 
 
 def narration_extras(

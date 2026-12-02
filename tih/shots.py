@@ -165,6 +165,25 @@ class ResolvedPlan(BaseModel):
     opening_beat: str | None = None  # the script beat whose narration line the opening carries
 
 
+def snap_ambience(plan: ShotPlan, script: Episode) -> ShotPlan:
+    """Each ambience bed runs from its clip's first shot to its last, so it is worked out from the shots."""
+    clip_of = {beat.id: clip.number for clip in script.clips for beat in clip.beats}
+    spans: dict[int, list[float]] = {}
+    start = 0.0
+    for shot in plan.shots:
+        if shot.beat not in clip_of:
+            continue
+        span = spans.setdefault(clip_of[shot.beat], [round(start, 3), round(start, 3)])
+        span[1] = round(round(start, 3) + shot.duration, 3)
+        start += shot.duration
+    cues = [
+        cue.model_copy(update={"at": spans[cue.scene][0], "duration": round(spans[cue.scene][1] - spans[cue.scene][0], 3)})
+        if cue.kind == "ambience" and cue.scene in spans else cue
+        for cue in plan.cues
+    ]
+    return plan.model_copy(update={"cues": cues})
+
+
 class PlanError(ValueError):
     """The shot plan does not match the script or the bible."""
 

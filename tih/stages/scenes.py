@@ -24,7 +24,9 @@ lets the takes already running finish (they are paid for) and starts no more.
 import json
 import sys
 import threading
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, wait
+from dataclasses import dataclass
 from difflib import SequenceMatcher
 from functools import partial
 from pathlib import Path
@@ -33,9 +35,12 @@ from typing import Any
 import yaml
 
 from tih.assets import ShotRef
-from tih.bible import Faces, load_bible, load_faces
-from tih.briefs import check_references, opening_brief, scene_brief, scene_references
+from tih.bible import Faces, file_sha256, load_bible, load_faces, place_image
+from tih.briefs import SceneReference, check_references, opening_brief, scene_brief, scene_references
 from tih.gates import require_approved
+from tih.introductions import (
+    FrozenRef, IntroducedTake, Introductions, frozen_references, load_introductions, plan_introductions, save_introductions,
+)
 from tih.media import ffmpeg
 from tih.production import (
     StepConfig,
@@ -54,7 +59,7 @@ from tih.scenes import (
     MAX_TAKE_SECONDS, MAX_TAKE_SHOTS, OPENING_ID, Caption, Flow, SceneTake, as_shot, caption_pages, kept_cuts, line_spans, opening_take,
     real_shots, request_seconds, scene_takes,
 )
-from tih.shots import PlanError
+from tih.shots import PlanError, ResolvedPlan
 from tih.stages.registry import RunContext, Stage, register
 from tih.stages.voice import spoken_words, word_difference, word_timings_path, words as script_words
 from tih.story.models import Evidence
@@ -119,7 +124,23 @@ def played_length(take: SceneTake, clip_seconds: float) -> float:
     return round(max(take.duration, min(clip_seconds, take.duration + MAX_TAIL, MAX_TAKE_SECONDS)), 3)
 
 
-def run_scenes(ctx: RunContext, flow: Flow) -> None:
+@dataclass
+class Prepared:
+    """What a run of takes needs before its first call: each take with its prompts, step and uploaded pictures."""
+
+    plan: ResolvedPlan
+    gateway: GatewayContext
+    steps: dict[str, StepConfig]
+    stage: str
+    scenes: list[SceneTake]
+    listed: list[list[SceneReference]]
+    jobs: list[tuple[SceneTake, dict[str, Any], StepConfig, list[str] | None]]
+    introduced: Introductions | None
+
+
+def _prepare(ctx: RunContext, flow: Flow, introduce: bool = False) -> Prepared:
+    """The full run's takes, or with `introduce` only the first-appearance takes: those recorded in
+    introductions.yaml and those a new character introduces."""
     if flow != "seedance":
         raise NotImplementedError("the veo flow is not built yet")
     require_approved(ctx.paths, "script")
@@ -127,14 +148,25 @@ def run_scenes(ctx: RunContext, flow: Flow) -> None:
     plan = load_resolved(ctx)
     bible = load_bible(ctx.paths.series)
     steps = load_pipeline(ctx.paths.series).steps
-    config, transcribe = steps["scene_seedance"], steps["transcribe"]
+    config = steps["scene_seedance"]
     gateway = gateway_for(ctx)
-    stage = f"scenes_{flow}"
     scenes = [opening_take(plan), *scene_takes(plan, flow)]
     _one_take_per_clip(scenes[1:])
 
     faces = load_faces(ctx.paths.series) if bible.style.seedance_face_frames else Faces()
-    listed = [scene_references(scene, faces) for scene in scenes]
+    introduced = load_introductions(ctx)
+    if introduce:
+        planned = {cid: take for take, cids in plan_introductions(scenes[1:], bible, faces).items() for cid in cids}
+        introduced = Introductions(characters={**planned, **(introduced.characters if introduced else {})},
+                                   takes=introduced.takes if introduced else {})
+        scenes = [scene for scene in scenes if scene.id in introduced.characters.values()]
+    frozen = frozen_references(introduced) if introduced else None
+    pictures = bible.style.seedance_face_frames
+    listed = [
+        scene_references(scene, faces, frozen, place_image(ctx.paths.series, bible.places[scene.place])
+                         if pictures and scene.id != OPENING_ID else None)
+        for scene in scenes
+    ]
     configs = [steps["scene_seedance_ref"] if refs else config for refs in listed]
     briefs = [
         opening_brief(bible.places[scene.place], bible, False, opening=plan.opening)
@@ -145,7 +177,17 @@ def run_scenes(ctx: RunContext, flow: Flow) -> None:
         if refs:
             check_references(scene, refs, bible, prompts["prompt_seedance"])
     urls = [[upload_local(gateway, Path(ref.image)) for ref in refs] or None for refs in listed]
+    return Prepared(plan, gateway, steps, f"scenes_{flow}", scenes, listed, list(zip(scenes, briefs, configs, urls)), introduced)
 
+
+def _shoot_all(
+    ctx: RunContext, flow: Flow, prepared: Prepared, on_done: Callable[[SceneTake, tuple[TakeSet, Timing]], None] | None = None
+) -> list[tuple[TakeSet, Timing]]:
+    """Take every prepared scene, `parallel` at once; the first error in plan order is raised.
+
+    `on_done` is called as each take finishes, so what was paid for is recorded even if a later take fails."""
+    gateway, stage, plan = prepared.gateway, prepared.stage, prepared.plan
+    config, transcribe = prepared.steps["scene_seedance"], prepared.steps["transcribe"]
     failed = threading.Event()  # a take failed: no take starts after it
     interrupted = threading.Event()  # Ctrl-C: no take starts another paid attempt either
 
@@ -153,13 +195,16 @@ def run_scenes(ctx: RunContext, flow: Flow) -> None:
         if failed.is_set() or interrupted.is_set():
             return None
         try:
-            return _shoot(ctx, gateway, step, transcribe, stage, flow, plan.episode, scene, prompts, interrupted, image_urls)
+            result = _shoot(ctx, gateway, step, transcribe, stage, flow, plan.episode, scene, prompts, interrupted, image_urls)
+            if on_done:
+                on_done(scene, result)
+            return result
         except Exception:
             failed.set()
             raise
 
     pool = ThreadPoolExecutor(max_workers=config.parallel, thread_name_prefix=stage)
-    futures = [pool.submit(shoot, *job) for job in zip(scenes, briefs, configs, urls)]
+    futures = [pool.submit(shoot, *job) for job in prepared.jobs]
     try:
         wait(futures)
     except BaseException:
@@ -169,7 +214,13 @@ def run_scenes(ctx: RunContext, flow: Flow) -> None:
               "a re-run reuses them.", file=sys.stderr)
         raise
     pool.shutdown()
-    results = [future.result() for future in futures]  # the first error in plan order, if any
+    return [future.result() for future in futures]
+
+
+def run_scenes(ctx: RunContext, flow: Flow) -> None:
+    prepared = _prepare(ctx, flow)
+    plan, scenes, stage = prepared.plan, prepared.scenes, prepared.stage
+    results = _shoot_all(ctx, flow, prepared)
     sets = {scene.id: result[0] for scene, result in zip(scenes, results)}
 
     stage_dir = ctx.paths.stage_dir(stage)
@@ -199,6 +250,30 @@ def run_scenes(ctx: RunContext, flow: Flow) -> None:
     for scene_id, fault in faults.items():
         print(f"{'MUST FIX before release (real words)' if fault['real_words'] else 'Kept with a fault'}: "
               f"take {scene_id}, {fault['fault']}", file=sys.stderr)
+
+
+def run_introductions(ctx: RunContext, flow: Flow = "seedance") -> Introductions | None:
+    """Take only the takes where a character with no locked face first appears, once, and record how each was requested.
+
+    The full run asks for these takes exactly as recorded, so it reuses what was paid here. None, and no call,
+    when nobody is new.
+    """
+    prepared = _prepare(ctx, flow, introduce=True)
+    if not prepared.scenes:
+        return None
+    refs_of = {scene.id: refs for scene, refs in zip(prepared.scenes, prepared.listed)}
+    recorded = dict(prepared.introduced.takes)
+    lock = threading.Lock()
+
+    def record(scene: SceneTake, result: tuple[TakeSet, Timing]) -> None:
+        with lock:
+            recorded[scene.id] = IntroducedTake(
+                refs=[FrozenRef(character=ref.key, image=ref.image, sha256=file_sha256(Path(ref.image))) for ref in refs_of[scene.id]],
+                clip=result[0].chosen)
+            save_introductions(ctx, Introductions(characters=prepared.introduced.characters, takes=dict(recorded)))
+
+    _shoot_all(ctx, flow, prepared, record)
+    return Introductions(characters=prepared.introduced.characters, takes=recorded)
 
 
 def _faults(scenes: list[SceneTake], sets: dict[str, TakeSet]) -> dict[str, dict]:

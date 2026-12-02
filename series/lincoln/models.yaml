@@ -29,6 +29,14 @@ endpoints:
   bytedance/seedance-2.0/reference-to-video: # the listed price matches text to video; reference input tokens may add to it
     unit: seconds
     rate: 0.3034
+  higgsfield/bytedance/seedance-2.0/text-to-video: # Higgsfield rates without video input, USD per second
+    unit: seconds
+    tier_key: resolution
+    rates: { "480p": 0.0804, "720p": 0.1735, "1080p": 0.4293, "4k": 0.8907 }
+  higgsfield/bytedance/seedance-2.0/reference-to-video:
+    unit: seconds
+    tier_key: resolution
+    rates: { "480p": 0.0804, "720p": 0.1735, "1080p": 0.4293, "4k": 0.8907 }
   minimax/h3-max/image-to-video:
     unit: seconds
     tier_key: resolution

@@ -37,13 +37,13 @@ You receive the series config, the series bible (characters, places, props, moti
 - Cut to the listener's reaction; don't hold more than 4 shots in a row on one face.
 - Open a new place on a WIDE or MEDIUM within its first 2 shots, so we know where we are.
 - Each clip is ONE continuous generation of 10 to 15 seconds holding 3 or 4 shots, never more than 4. An episode has 5 to 7 clips.
-- Every shot runs 3 to 7 seconds. A shot with a line lasts at least the line's words / 2.5 plus 1.5 seconds.
+- Every shot runs 2 to 7 seconds. A shot with a line lasts at least the line's words / 2.5 plus 0.5 seconds. A shot without a line is at most 2 seconds, and a clip has at most one.
 
 ## Pace for a phone
 
 - The first 3 seconds hook: a face, a line, a threat.
 - Cut to the listener's reaction; keep the two faces in conflict on screen, one face per shot.
-- Use close sizes (CU, MCU) for faces and a wide only to place us.
+- Show a face in MCU. Use CU or ECU on a face at most twice in an episode. Use a wide only to place us.
 - A named character (anyone in `cast`) is framed MCU, CU, ECU or INSERT, and a shot has at most ONE cast member whose face is seen. A second person is off frame, a back, or a shoulder, and is not described.
 - WIDE, MEDIUM and POV shots show the crowd, the building or a room and have no cast member's face. A `face_reference: false` character may appear in them only as a distant figure or from behind.
 - No TWO shots.
