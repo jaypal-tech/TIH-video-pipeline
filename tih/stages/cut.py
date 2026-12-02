@@ -41,7 +41,6 @@ from tih.scenes import (
 from tih.series import load_series
 from tih.shots import ResolvedPlan
 from tih.stages.narration import read_narration
-from tih.stages.performance import source_seconds
 from tih.stages.registry import RunContext, Stage, register
 from tih.stages.scenes import read_shots, read_timing
 from tih.stages.voice import word_timings_path
@@ -53,6 +52,12 @@ OPENING_LOOK = "eq=brightness=-0.06:saturation=0.9"  # lightly dimmed under the 
 TAKE_FADE = 0.05  # seconds faded in and out at each take's edges; a take's last word may end 0.1 s before its end
 NARRATION_DUCK_DB = -12.0  # the takes' own sound while the narrator speaks
 NARRATION_RAMP = 0.15  # seconds the takes' sound takes to drop under the narrator and to come back
+
+
+def source_seconds(duration: float, speed: float, freeze_at: float | None) -> float:
+    """How many seconds of generated motion a shot actually shows."""
+    moving = duration if freeze_at is None else min(freeze_at, duration)
+    return moving * speed
 
 
 def record_in(take: SceneTake) -> float:

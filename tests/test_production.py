@@ -14,7 +14,7 @@ import pytest
 import yaml
 from typer.testing import CliRunner
 
-from tih.bible import NotLocked, load_bible
+from tih.bible import load_bible
 from tih.budget import BudgetGuard
 from tih.cli import app, prepare_rehearsal, rehearse_episode
 from tih.gates import ArtifactChanged, GateNotApproved, approve, gate_artifacts, require_approved
@@ -30,7 +30,7 @@ from tih.assets import ShotRef
 from tih.scenes import FLOWS, OPENING_SECONDS, scene_takes, shifted
 from tih.series import load_series
 from tih.shots import PlanError, example_plan_path, load_plan, plan_path, resolve_plan
-from tih.stages.performance import model_duration, source_seconds
+from tih.stages.cut import source_seconds
 from tih.stages import registry
 from tih.stages import cut
 from tih.stages.cut import played_seconds, without_title_super
@@ -179,17 +179,9 @@ def test_ellipsis_becomes_a_pause_not_a_word():
     assert speech_text("That means … citizenship.", "<#0.6#>") == "That means <#0.6#> citizenship."
 
 
-def test_model_duration_covers_slow_motion_and_freeze():
+def test_source_seconds_covers_slow_motion_and_freeze():
     assert source_seconds(1.5, 0.5, None) == 0.75
     assert source_seconds(7.0, 1.0, 4.0) == 4.0
-    assert model_duration(4.0, (3, 15)) == 4
-    assert model_duration(7.0, (3, 15)) == 7
-
-
-def test_motion_seconds_clamped():
-    assert model_duration(1.5, (3, 15)) == 3
-    assert model_duration(4.2, (3, 15)) == 5
-    assert model_duration(20.0, (3, 15)) == 15
 
 
 def test_pipeline_arguments_match_schemas():
@@ -242,26 +234,6 @@ def test_fallback_uses_its_own_arguments(tmp_path):
     assert transport.sent[1] == ("second/model", {"prompt": "p", "image_size": "portrait"})
     assert [r.status for r in ledger.current()] == ["blocked", "ok"]
     assert result.output_paths[0].parent.name == "keyframe"
-
-
-def test_keyframes_refuse_without_locked_look(tmp_path, monkeypatch):
-    monkeypatch.setenv("TIH_LOCKS_FILE", str(tmp_path / "locks.yaml"))
-    paths = RunPaths("lincoln", 1, root=tmp_path)
-    ledger = Ledger(tmp_path / "lincoln" / "calls.jsonl")
-    gateway = GatewayContext(paths, ledger, BudgetGuard(ledger), DryRunTransport(tmp_path / "dry"),
-                             ROOT / "series" / "lincoln" / "models.yaml")
-    ctx = RunContext(paths=paths, gateway=gateway)
-    run_stage(ctx, "record")
-    _staged(ctx)
-    run_stage(ctx, "shotplan")
-    with pytest.raises(GateNotApproved):
-        run_stage(ctx, "keyframes")
-    approve(paths, "script")
-    (tmp_path / "locks.yaml").write_text("characters: {}\n")
-    approve(paths, "look")
-    with pytest.raises(NotLocked, match="booth"):
-        run_stage(ctx, "keyframes")
-    assert ledger.current() == []
 
 
 def test_validate_master_rejects_wrong_format(tmp_path):
@@ -514,18 +486,13 @@ def test_line_voiced_once_and_sliced_per_shot(tmp_path):
     _staged(source)
     root = tmp_path / "dry"
     ctx = prepare_rehearsal(1, "lincoln", root, source=tmp_path / "src")
-    for stage in ("keyframes", "motion", "voice", "lipsync"):  # the old stages, no longer in the rehearsal
-        run_stage(ctx, stage, force=True)
+    run_stage(ctx, "voice", force=True)  # the old voice stage is no longer in the rehearsal
     plan = load_resolved(ctx)
     beats_with_lines = {s.beat for s in plan.shots if s.line}
     calls = [r for r in Ledger(root / "lincoln" / "calls.jsonl").current() if r.step == "voice"]
     assert len(calls) == len(beats_with_lines)
     voice = read_takes(ctx, "voice")
     assert set(voice) == beats_with_lines
-    shot = next(s for s in plan.shots if s.id == "4.1")
-    whole = duration(Path(voice[shot.beat].chosen))
-    piece = duration(ctx.paths.scope_dir / "lipsync" / "audio" / "4.1.wav")
-    assert 0 < piece < whole
     placed = {path.stem: at for path, at in line_pieces(ctx, plan, tmp_path / "pieces")}
     start = {s.id: s.start_s for s in plan.shots}
     assert placed["4.2"] == start["4.2"]  # later pieces sit exactly on their own shot
@@ -618,9 +585,9 @@ def test_pick_hint_reruns_the_flow_from_a_scene_take(tmp_path):
 
 
 def test_pick_hint_for_a_stage_outside_the_flows_reruns_that_stage(tmp_path):
-    result = CliRunner().invoke(app, ["pick", "1", "keyframes", "2.3", "1", "--series", "lincoln",
+    result = CliRunner().invoke(app, ["pick", "1", "voice", "2.3", "1", "--series", "lincoln",
                                       "--root", str(tmp_path)])
-    assert "tih run 1 --stage keyframes --series lincoln --force" in result.output
+    assert "tih run 1 --stage voice --series lincoln --force" in result.output
 
 
 def test_the_title_time_super_is_drawn_only_in_the_opening(episode_one):

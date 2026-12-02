@@ -29,14 +29,11 @@ from tih.production import read_takes, save_pick
 from tih.providers.dry import DryRunTransport
 from tih.providers.fal import GatewayContext
 from tih.scenes import Flow
-from tih.stages import camera as _camera  # noqa: F401  registers the stage
 from tih.stages import casting as _casting  # noqa: F401  registers the stage
 from tih.stages import cut as _cut  # noqa: F401  registers the stage
 from tih.stages import director as _director  # noqa: F401  registers the stage
 from tih.stages import historians_desk as _historians_desk  # noqa: F401  registers the stage
-from tih.stages import lipsync as _lipsync  # noqa: F401  registers the stage
 from tih.stages import narration as _narration  # noqa: F401  registers the stage
-from tih.stages import performance as _performance  # noqa: F401  registers the stage
 from tih.stages import plates as _plates  # noqa: F401  registers the stage
 from tih.stages import record as _record  # noqa: F401  registers the stage
 from tih.stages import scenes as _scenes  # noqa: F401  registers the stage

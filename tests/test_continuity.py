@@ -8,25 +8,22 @@ from test_production import FILM_PLAN, _plan_with, _staged, episode_one  # noqa:
 
 from tih.cli import rehearse_episode
 
-from tih.bible import CharacterLock, Grade, Locks, NotLocked, PlaceLock, file_sha256, load_bible, save_locks
+from tih.bible import Grade, Locks, PlaceLock, file_sha256, load_bible, save_locks
 from tih.briefs import keyframe_brief, motion_brief
 from tih.budget import BudgetGuard
 from tih.gates import approve
 from tih.ledger import Ledger
 from tih.paths import RunPaths
-from tih.production import load_resolved
 from tih.providers.dry import DryRunTransport
-from tih.providers.fal import GatewayContext, upload_local
+from tih.providers.fal import GatewayContext
 from tih.providers.pricing import read_cost
 from tih.shots import PlanError, Stance, continuity_notes, resolve_plan
-from tih.stages import camera as _camera  # noqa: F401  registers the stage
 from tih.stages import plates as _plates  # noqa: F401  registers the stage
 from tih.stages import record as _record  # noqa: F401  registers the stage
 from tih.stages import shotplan as _shotplan  # noqa: F401  registers the stage
 from tih.media.ffmpeg import FfmpegError
 from tih.stages import cut
 from tih.stages.cut import ambience_track, grade_filters, video_chain
-from tih.stages.performance import motion_elements
 from tih.stages.voice import dialogue_starts
 from tih.stages.registry import RunContext, run_stage
 
@@ -62,20 +59,6 @@ def test_plates_only_for_unlocked_places(dry, tmp_path):
     run_stage(ctx, "plates")
     calls = [r for r in ledger.current() if r.step == "plate"]
     assert calls and {r.shot for r in calls} == {"L2"}
-
-
-def test_keyframes_need_place_plate(dry, tmp_path):
-    ctx, ledger = dry
-    cast = {c for s in load_resolved(ctx).shots for c in s.cast}
-    looks = {}
-    for character in cast:
-        image = _image(tmp_path / f"{character}.png")
-        looks[character] = CharacterLock(reference=str(image), reference_sha256=file_sha256(image))
-    save_locks("lincoln", Locks(characters=looks))
-    approve(ctx.paths, "look")
-    with pytest.raises(NotLocked, match="L1"):
-        run_stage(ctx, "keyframes")
-    assert ledger.current() == []
 
 
 def test_keyframe_brief_names_plate_image(episode_one):
@@ -179,28 +162,6 @@ def test_elements_double_price():
     assert bound == pytest.approx(3 * 0.112 * 2)
 
 
-def test_motion_passes_elements_in_cast_order(dry, tmp_path, episode_one):
-    ctx, _ = dry
-    bible = load_bible("lincoln")
-    looks = {c: _image(tmp_path / f"{c}.png") for c in ("booth", "powell")}
-    locks = Locks(characters={c: CharacterLock(reference=str(p), reference_sha256=file_sha256(p)) for c, p in looks.items()})
-    plan = resolve_plan(_plan_with(lambda p: None), episode_one, bible)
-    two = next(s for s in plan.shots if s.id == "1.6")
-    elements = motion_elements(ctx.gateway, locks, two)
-    assert [e["frontal_image_url"] for e in elements] == [upload_local(ctx.gateway, looks[c]) for c in two.cast]
-    assert elements[0]["reference_image_urls"] == [elements[0]["frontal_image_url"]]
-    prompt = motion_brief(two, bible)["prompt_kling"]
-    assert "@Element1" in prompt and "@Element2" in prompt
-    assert "@Element" not in motion_brief(two, bible)["prompt_hailuo"]
-
-
-def test_no_elements_without_cast(dry, episode_one):
-    ctx, _ = dry
-    plan = resolve_plan(_plan_with(lambda p: None), episode_one, load_bible("lincoln"))
-    empty = next(s for s in plan.shots if s.id == "1.2")
-    assert motion_elements(ctx.gateway, Locks(), empty) is None
-
-
 def test_grade_filters_before_text(episode_one, tmp_path):
     bible = load_bible("lincoln")
     assert grade_filters(Grade(eq="contrast=1.05", grain=6)) == ["eq=contrast=1.05", "noise=alls=6:allf=t"]
@@ -300,25 +261,6 @@ def test_ambience_must_span_its_clip(episode_one):
 
     with pytest.raises(PlanError, match="ambience bed_5 must start at 53.0 s"):
         resolve_plan(_plan_with(past_end), episode_one, load_bible("lincoln"))
-
-
-def test_motion_checks_every_look_before_spending(dry, tmp_path):
-    ctx, ledger = dry
-    plan = load_resolved(ctx)
-    cast = list(dict.fromkeys(c for s in plan.shots for c in s.cast))
-    looks = {c: _image(tmp_path / f"{c}.png") for c in cast}
-    plates = {p: _image(tmp_path / f"plate_{p}.png") for p in dict.fromkeys(s.place for s in plan.shots)}
-    save_locks("lincoln", Locks(
-        characters={c: CharacterLock(reference=str(i), reference_sha256=file_sha256(i)) for c, i in looks.items()},
-        places={p: PlaceLock(reference=str(i), reference_sha256=file_sha256(i)) for p, i in plates.items()},
-    ))
-    approve(ctx.paths, "look")
-    run_stage(ctx, "keyframes")
-    late = next(c for c in reversed(cast) if c not in plan.shots[0].cast)
-    looks[late].write_bytes(b"changed after the lock")
-    with pytest.raises(NotLocked, match=late):
-        run_stage(ctx, "motion")
-    assert [r for r in ledger.current() if r.step == "video"] == []
 
 
 def test_mix_pads_silence_only_to_the_runtime(monkeypatch, tmp_path):
